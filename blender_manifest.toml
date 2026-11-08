@@ -1,0 +1,39 @@
+schema_version = "1.0.0"
+
+id = "paint_system"
+version = "3.0.0"
+name = "Paint System"
+tagline = "Layer-based texture painting with channels, masks and filters"
+maintainer = "Tawan Sunflower"
+type = "add-on"
+
+website = "https://github.com/natapol2547/paintsystem"
+
+tags = ["Paint", "Material", "Node"]
+
+blender_version_min = "4.2.0"
+
+license = [
+  "SPDX:GPL-3.0-or-later",
+]
+copyright = [
+  "2024-2026 Tawan Sunflower",
+]
+
+[permissions]
+files = "Loading and saving layer images"
+
+[build]
+# Declaring this list replaces Blender's default one, so the first four
+# entries repeat that default. ".*" also covers a worktree's ".git" file.
+paths_exclude_pattern = [
+  "__pycache__/",
+  ".*",
+  "/*.zip",
+  "*.blend[1-9]",
+  "/dist/",
+  "README.md",
+  "/tests/",
+  "pyproject.toml",
+  "uv.lock",
+]
