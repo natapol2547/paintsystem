@@ -1,0 +1,22 @@
+# Virtual environments (uv also adds its own .gitignore inside .venv)
+.venv/
+venv/
+ENV/
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Build & distribution artifacts (uv also ignores dist/ internally)
+dist/
+build/
+*.egg-info/
+
+# Local environment secrets
+.env
+.env.*
+!.env.example

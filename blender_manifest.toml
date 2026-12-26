@@ -36,4 +36,6 @@ paths_exclude_pattern = [
   "/tests/",
   "pyproject.toml",
   "uv.lock",
+  ".gitignore",
+  ".python-version"
 ]
