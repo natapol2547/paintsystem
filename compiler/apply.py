@@ -65,13 +65,20 @@ def _apply_sockets(plan, group):
 
 
 def _apply_nodes(plan, group, identifiers):
+    """Returns the group's nodes by key, in the order of the plan.
+
+    Cycles in Blender 4 evaluates nodes in this order. If a layer comes before the ones below it,
+    it holds every image at once and runs out of memory at about 50 layers.
+    """
     existing = {}
+    planned_nodes = iter(plan.nodes.values())
+    expected = next(planned_nodes, None)
     for node in list(group.nodes):
-        key = node.get(KEY)
-        if key in existing or key not in plan.nodes or plan.nodes[key].type != node.bl_idname:
-            group.nodes.remove(node)
+        if expected is not None and (node.get(KEY), node.bl_idname) == (expected.key, expected.type):
+            existing[expected.key] = node
+            expected = next(planned_nodes, None)
         else:
-            existing[key] = node
+            group.nodes.remove(node)
 
     for key, planned in plan.nodes.items():
         node = existing.get(key)

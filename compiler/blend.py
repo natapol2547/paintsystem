@@ -5,7 +5,7 @@ from .apply import apply
 from ..nodes.plan import GROUP_INPUT, GROUP_OUTPUT, LayerColor, Output, Plan
 
 NAME = ".Paint System Blend"
-VERSION = 1
+VERSION = 2
 VERSION_KEY = "paint_system_version"
 
 CLEAR = (0.0, 0.0, 0.0, 0.0)
@@ -65,9 +65,14 @@ def _plan():
 
     def math(key, operation, a, b, column):
         plan.add_node(
-            key, "ShaderNodeMath", properties={"operation": operation, "use_clamp": True},
+            key, "ShaderNodeMath", properties={"operation": operation},
             inputs={"Value": a, "Value_001": b}, location=(column * 200.0, -200.0))
         return Output(key, "Value")
+
+    def clamp(key, value, column):
+        # "Clamp" on a Math node makes Cycles in Blender 4 hold every image in memory at once.
+        plan.add_node(key, "ShaderNodeClamp", inputs={"Value": value}, location=(column * 200.0, -200.0))
+        return Output(key, "Result")
 
     def mix(key, factor, a, b, column):
         plan.add_node(
@@ -75,14 +80,14 @@ def _plan():
             inputs={"Factor_Float": factor, "A_Color": a, "B_Color": b}, location=(column * 200.0, 100.0))
         return Output(key, "Result_Color")
 
-    alpha = math("alpha", 'MULTIPLY', given("Alpha"), given("Opacity"), 1)
-    uncovered = math("uncovered", 'SUBTRACT', 1.0, alpha, 2)
-    remaining = math("remaining", 'MULTIPLY', given("Below Alpha"), uncovered, 3)
-    result_alpha = math("result_alpha", 'ADD', alpha, remaining, 4)
-    share = math("share", 'DIVIDE', alpha, result_alpha, 5)
+    alpha = clamp("alpha", math("scaled_alpha", 'MULTIPLY', given("Alpha"), given("Opacity"), 1), 2)
+    uncovered = math("uncovered", 'SUBTRACT', 1.0, alpha, 3)
+    remaining = clamp("remaining", math("scaled_below", 'MULTIPLY', given("Below Alpha"), uncovered, 4), 5)
+    result_alpha = math("result_alpha", 'ADD', alpha, remaining, 6)
+    share = math("share", 'DIVIDE', alpha, result_alpha, 7)
     color = mix("color", given("Below Alpha"), given("Color"), given("Blended Color"), 1)
-    result_color = mix("result_color", share, given("Below Color"), color, 6)
+    result_color = mix("result_color", share, given("Below Color"), color, 8)
     plan.add_node(
         GROUP_OUTPUT, "NodeGroupOutput",
-        inputs={"Result Color": result_color, "Result Alpha": result_alpha}, location=(1400.0, 0.0))
+        inputs={"Result Color": result_color, "Result Alpha": result_alpha}, location=(1800.0, 0.0))
     return plan

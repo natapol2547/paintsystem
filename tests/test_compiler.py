@@ -188,8 +188,41 @@ def test_removing_the_last_layer_leaves_the_channel_transparent(tree, render):
     assert render("Color Alpha") == (0.0, 0.0, 0.0)
 
 
+def image_stack(tree, count, bottom_first=True):
+    """Alternating dark and light opaque images, added one at a time."""
+    output = tree.nodes.new("PaintSystemChannelOutputNode")
+    added = []
+    for index in range(count):
+        image = bpy.data.images.new(f"Layer {index}", 1, 1, alpha=True, float_buffer=True)
+        image.pixels = (0.25 + 0.5 * (index % 2),) * 3 + (1.0,)
+        node = tree.nodes.new("PaintSystemImageLayerNode")
+        node.image = image
+        if bottom_first:
+            if added:
+                tree.links.new(added[-1].outputs["Result"], node.inputs["Below"])
+            tree.links.new(node.outputs["Result"], output.inputs["Result"])
+        else:
+            above = added[-1].inputs["Below"] if added else output.inputs["Result"]
+            tree.links.new(node.outputs["Result"], above)
+        added.append(node)
+        changes.flush()
+
+
+@pytest.mark.parametrize("bottom_first", [True, False])
+def test_cycles_renders_80_image_layers(tree, render, bottom_first):
+    image_stack(tree, 80, bottom_first)
+    assert render() == ((0.75,) * 3 if bottom_first else (0.25,) * 3)
+
+
+def test_alpha_beyond_one_counts_as_opaque(tree, render):
+    layer, = stack(tree, ("PaintSystemImageLayerNode", {}))
+    layer.image = bpy.data.images.new("Bright", 1, 1, alpha=True, float_buffer=True)
+    layer.image.pixels = (0.5, 0.5, 0.5, 4.0)
+    assert render("Color Alpha") == (1.0, 1.0, 1.0)
+
+
 def contents(group):
-    """Everything the compiler controls, in a form that ignores creation order."""
+    """Everything the compiler controls. Nodes are in order, because Cycles depends on it."""
     nodes = {node[KEY]: node for node in group.nodes}
     values = {
         (key, index): tuple(socket.default_value) if socket.type == 'RGBA' else socket.default_value
@@ -202,7 +235,7 @@ def contents(group):
         for link in group.links
     }
     sockets = [(item.name, item.in_out, item.socket_type) for item in group.interface.items_tree]
-    return {key: node.bl_idname for key, node in nodes.items()}, values, links, sockets
+    return [(key, node.bl_idname) for key, node in nodes.items()], values, links, sockets
 
 
 @pytest.mark.parametrize("seed", range(5))
@@ -316,3 +349,39 @@ def test_dragging_a_slider_on_100_layers_is_quick(tree):
     milliseconds = (time.perf_counter() - start) * 100
     print(f"\n{bpy.app.version_string}: {milliseconds:.1f} ms per change")
     assert milliseconds < 100
+
+
+def test_tree_is_saved_while_only_its_shader_group_is_used(tree, tmp_path):
+    stack(tree, solid(RED))
+    material = bpy.data.materials.new("Material")
+    material.use_fake_user = True
+    material.use_nodes = True
+    material.node_tree.nodes.new("ShaderNodeGroup").node_tree = tree.shader_group
+    path = str(tmp_path / "painting.blend")
+    for _ in range(2):
+        bpy.ops.wm.save_as_mainfile(filepath=path)
+        bpy.ops.wm.open_mainfile(filepath=path)
+    assert "PaintSystemSolidColorLayerNode" in [
+        node.bl_idname for node in bpy.data.node_groups["Painting"].nodes]
+
+
+def test_unused_tree_can_be_purged(tree):
+    stack(tree, solid(RED))
+    bpy.ops.outliner.orphans_purge(do_local_ids=True, do_linked_ids=True, do_recursive=True)
+    assert not bpy.data.node_groups
+
+
+def test_appending_a_material_brings_its_tree(tree, tmp_path):
+    stack(tree, solid(RED))
+    material = bpy.data.materials.new("Material")
+    material.use_fake_user = True
+    material.use_nodes = True
+    material.node_tree.nodes.new("ShaderNodeGroup").node_tree = tree.shader_group
+    path = str(tmp_path / "painting.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    with bpy.data.libraries.load(path) as (_, loaded):
+        loaded.materials = ["Material"]
+    tree = bpy.data.node_groups["Painting"]
+    group, = [node.node_tree for node in loaded.materials[0].node_tree.nodes if node.type == 'GROUP']
+    assert tree.shader_group == group
