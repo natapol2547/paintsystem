@@ -3,6 +3,7 @@ from bpy.types import Node
 
 from .common import LayerNode
 from .changes import notify_owner
+from .plan import LayerColor
 
 
 class PaintSystemSolidColorLayerNode(LayerNode, Node):
@@ -16,6 +17,9 @@ class PaintSystemSolidColorLayerNode(LayerNode, Node):
 
     def draw_content(self, context, layout):
         layout.prop(self, "color", text="")
+
+    def add_shader_nodes(self, plan, key, location):
+        return LayerColor(tuple(self.color), self.color[3])
 
 
 classes = (PaintSystemSolidColorLayerNode,)

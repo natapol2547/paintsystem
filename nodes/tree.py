@@ -1,3 +1,4 @@
+from bpy.props import PointerProperty
 from bpy.types import NodeTree
 
 from . import changes
@@ -10,6 +11,10 @@ class PaintSystemTree(NodeTree):
     bl_idname = TREE_IDNAME
     bl_label = "Paint System"
     bl_icon = 'BRUSHES_ALL'
+
+    shader_group: PointerProperty(
+        name="Shader Group", type=NodeTree,
+        description="The shader nodes made from this tree. Edits to them are overwritten")
 
     def update(self):
         changes.notify_soon(self)

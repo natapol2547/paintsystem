@@ -44,3 +44,10 @@ class LayerNode(PaintSystemNode):
 
     def draw_content(self, context, layout):
         """Draw the settings that only this layer type has."""
+
+    def add_shader_nodes(self, plan, key, location):
+        """Add this layer's own nodes to the plan, named under `key`.
+
+        Returns their color and alpha outputs, or None if there is nothing to show.
+        """
+        raise NotImplementedError

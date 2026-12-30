@@ -1,0 +1,60 @@
+"""Keeps an ordinary shader node group in step with each Paint System tree."""
+import bpy
+from bpy.app.handlers import persistent
+
+from ..nodes import changes
+from ..nodes.tree import is_paint_system_tree
+from .apply import apply
+from .build import build_plan
+
+OWNER = "paint_system_tree"
+
+
+def compile_tree(tree):
+    if tree.library is not None:
+        return
+    if tree.shader_group is None or _belongs_to_another_tree(tree):
+        tree.shader_group = bpy.data.node_groups.new(f"{tree.name} Shader", "ShaderNodeTree")
+    group = tree.shader_group
+    if group.get(OWNER) != tree.name:
+        group[OWNER] = tree.name
+    apply(build_plan(tree), group)
+
+
+def _belongs_to_another_tree(tree):
+    """True for a duplicated tree, which still points at the original's group."""
+    owner = bpy.data.node_groups.get((tree.shader_group.get(OWNER, ""), None))
+    return (
+        is_paint_system_tree(owner) and owner != tree and owner.shader_group == tree.shader_group)
+
+
+@persistent
+def _compile_all(*_args):
+    for tree in list(bpy.data.node_groups):
+        if is_paint_system_tree(tree):
+            compile_tree(tree)
+
+
+@persistent
+def _finish_waiting(*_args):
+    changes.flush()
+
+
+_handlers = (
+    (bpy.app.handlers.load_post, _compile_all),
+    (bpy.app.handlers.undo_post, _compile_all),
+    (bpy.app.handlers.redo_post, _compile_all),
+    (bpy.app.handlers.save_pre, _finish_waiting),
+)
+
+
+def register():
+    changes.subscribe(compile_tree)
+    for handlers, function in _handlers:
+        handlers.append(function)
+
+
+def unregister():
+    for handlers, function in _handlers:
+        handlers.remove(function)
+    changes.unsubscribe(compile_tree)
