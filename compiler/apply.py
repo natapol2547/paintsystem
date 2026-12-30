@@ -6,9 +6,11 @@ SOCKETS = "paint_system_sockets"
 
 
 def apply(plan, group):
+    """Returns the group's nodes by key."""
     identifiers = _apply_sockets(plan, group)
     nodes = _apply_nodes(plan, group, identifiers)
     _apply_links(plan, group, nodes, identifiers)
+    return nodes
 
 
 def _assign(owner, name, value):

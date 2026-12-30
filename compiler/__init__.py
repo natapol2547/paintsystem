@@ -3,6 +3,7 @@ import bpy
 from bpy.app.handlers import persistent
 
 from ..nodes import changes
+from ..nodes.plan import GROUP_INPUT
 from ..nodes.tree import is_paint_system_tree
 from .apply import apply
 from .build import build_plan
@@ -15,16 +16,16 @@ def compile_tree(tree):
         return
     if tree.shader_group is None or _belongs_to_another_tree(tree):
         tree.shader_group = bpy.data.node_groups.new(f"{tree.name} Shader", "ShaderNodeTree")
-    group = tree.shader_group
+    nodes = apply(build_plan(tree), tree.shader_group)
     # A real reference, so saving or appending a material that uses the group includes the tree.
-    if group.get(OWNER) != tree:
-        group[OWNER] = tree
-    apply(build_plan(tree), group)
+    # It is on a node because on the group Blender 4 prints user count errors while drawing.
+    if nodes[GROUP_INPUT].get(OWNER) != tree:
+        nodes[GROUP_INPUT][OWNER] = tree
 
 
 def _belongs_to_another_tree(tree):
     """True for a duplicated tree, which still points at the original's group."""
-    owner = tree.shader_group.get(OWNER)
+    owner = next((node[OWNER] for node in tree.shader_group.nodes if OWNER in node), None)
     return owner is not None and owner != tree and owner.shader_group == tree.shader_group
 
 
