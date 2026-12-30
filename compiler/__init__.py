@@ -16,16 +16,16 @@ def compile_tree(tree):
     if tree.shader_group is None or _belongs_to_another_tree(tree):
         tree.shader_group = bpy.data.node_groups.new(f"{tree.name} Shader", "ShaderNodeTree")
     group = tree.shader_group
-    if group.get(OWNER) != tree.name:
-        group[OWNER] = tree.name
+    # A real reference, so saving or appending a material that uses the group includes the tree.
+    if group.get(OWNER) != tree:
+        group[OWNER] = tree
     apply(build_plan(tree), group)
 
 
 def _belongs_to_another_tree(tree):
     """True for a duplicated tree, which still points at the original's group."""
-    owner = bpy.data.node_groups.get((tree.shader_group.get(OWNER, ""), None))
-    return (
-        is_paint_system_tree(owner) and owner != tree and owner.shader_group == tree.shader_group)
+    owner = tree.shader_group.get(OWNER)
+    return owner is not None and owner != tree and owner.shader_group == tree.shader_group
 
 
 @persistent
