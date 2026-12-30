@@ -11,6 +11,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
+from . import nodes, ui
+
 bl_info = {
     "name": "Paint System",
     "author": "Tawan Sunflower, PinkNinjaa, @blastframe",
@@ -27,7 +29,11 @@ bl_info = {
 bl_info_copy = bl_info.copy()
 
 
-def register(): ...
+def register():
+    nodes.register()
+    ui.register()
 
 
-def unregister(): ...
+def unregister():
+    ui.unregister()
+    nodes.unregister()
