@@ -1,7 +1,7 @@
 """The Paint System tree: its sockets and one module per node type."""
 import bpy
 
-from . import base, channel_output, image_layer, sockets, solid_color_layer, tree
+from . import base, changes, channel_output, image_layer, sockets, solid_color_layer, tree
 
 LAYER_NODES = image_layer.classes + solid_color_layer.classes
 STACK_END_NODES = base.classes + channel_output.classes
@@ -15,5 +15,6 @@ def register():
 
 
 def unregister():
+    changes.unregister()
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)

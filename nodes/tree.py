@@ -12,7 +12,7 @@ class PaintSystemTree(NodeTree):
     bl_icon = 'BRUSHES_ALL'
 
     def update(self):
-        changes.notify(self)
+        changes.notify_soon(self)
 
 
 def is_paint_system_tree(tree):

@@ -47,9 +47,12 @@ def test_changing_a_setting_reports_the_tree(tree, changed):
 
 def test_muting_a_layer_reports_the_tree(tree, changed):
     layer = tree.nodes.new("PaintSystemSolidColorLayerNode")
+    changes.flush()
     changed.clear()
     layer.mute = True
-    assert tree in changed
+    assert changed == []
+    changes.flush()
+    assert changed == [tree]
 
 
 def test_grouped_edits_are_reported_once(tree, changed):
