@@ -11,6 +11,8 @@ class PaintSystemTree(NodeTree):
     bl_idname = TREE_IDNAME
     bl_label = "Paint System"
     bl_icon = 'BRUSHES_ALL'
+    # Hides the Group Sockets panel. Blender 4.2 ignores this and still shows it.
+    bl_use_group_interface = False
 
     shader_group: PointerProperty(
         name="Shader Group", type=NodeTree,
