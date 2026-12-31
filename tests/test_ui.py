@@ -99,6 +99,22 @@ def test_base_settings(cube, idname, expected):
     assert expected in layers()
 
 
+def test_warning_before_painting_on_the_original_image(cube):
+    use_as_base(cube.active_material, "ShaderNodeTexImage").image = images.new("bricks.png", 4, 4)
+    setup.ensure_tree(cube)
+    assert "Strokes change the original image" not in layers()
+    ops.toggle_paint_mode()
+    assert "Strokes change the original image" in layers()
+
+
+def test_node_editor_follows_the_object(cube):
+    setup.ensure_tree(cube)
+    get_tree = type(tree()).get_from_context
+    assert get_tree(bpy.context)[0] == tree()
+    bpy.context.view_layer.objects.active = None
+    assert get_tree(bpy.context)[0] is None
+
+
 def test_channels_and_menus(cube):
     ops.new_image_layer(size='CUSTOM', width=8, height=8)
     ops.add_channel(name="Roughness")

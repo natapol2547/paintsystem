@@ -22,6 +22,13 @@ class PaintSystemTree(NodeTree):
         name="Active Channel", description="Name of the Channel Output node shown in the Layers panel",
         update=changes.notify_owner)
 
+    @classmethod
+    def get_from_context(cls, context):
+        """Open the tree of the selected object, the way the Shader Editor opens its material."""
+        from ..material.find import paint_system_tree  # imports this module itself
+        material = context.object.active_material if context.object is not None else None
+        return paint_system_tree(material), None, None
+
     def update(self):
         changes.notify_soon(self)
 
