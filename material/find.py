@@ -8,9 +8,13 @@ from ..compiler import tree_of
 # Which input of each surface shader a channel paints.
 SURFACE_INPUTS = {
     "ShaderNodeBsdfPrincipled": {
-        "Color": "Base Color", "Metallic": "Metallic", "Roughness": "Roughness", "Alpha": "Alpha"},
-    "ShaderNodeBsdfDiffuse": {"Color": "Color", "Roughness": "Roughness"},
+        "Color": "Base Color", "Metallic": "Metallic", "Roughness": "Roughness", "Alpha": "Alpha",
+        "Emission": "Emission Color", "Normal": "Normal", "Height": "Normal"},
+    "ShaderNodeBsdfDiffuse": {"Color": "Color", "Roughness": "Roughness", "Normal": "Normal", "Height": "Normal"},
 }
+
+# These channels paint an input of a node that turns it into a normal for the shader.
+NORMAL_NODES = {"Height": ("ShaderNodeBump", "Height"), "Normal": ("ShaderNodeNormalMap", "Color")}
 
 
 class Source(NamedTuple):
@@ -88,11 +92,52 @@ def base(material, channel_name="Color"):
     return Source(socket.links[0].from_node if socket.is_linked else None, socket)
 
 
+def normal_nodes(shader):
+    """The Bump nodes and the Normal Map in front of a shader's Normal, nearest first, and the input the last is on.
+
+    Without a Normal Map, that input holds something else or nothing.
+    """
+    found = []
+    socket = shader.inputs["Normal"]
+    while socket.is_linked:
+        node = socket.links[0].from_node
+        if node in found or node.bl_idname not in {idname for idname, _input in NORMAL_NODES.values()}:
+            break
+        found.append(node)
+        if "Normal" not in node.inputs:
+            break
+        socket = node.inputs["Normal"]
+    return found, socket
+
+
+def normal_node(material, channel_name):
+    """The Bump or Normal Map node that a channel paints, or None."""
+    group = group_node(material)
+    if channel_name not in NORMAL_NODES or group is None or channel_name not in group.outputs:
+        return None
+    idname, _input = NORMAL_NODES[channel_name]
+    links = group.outputs[channel_name].links
+    return next((link.to_node for link in links if link.to_node.bl_idname == idname), None)
+
+
+def strength_inputs(material, channel_name):
+    """The inputs in the material that set how strong a channel shows."""
+    node = normal_node(material, channel_name)
+    if node is not None:
+        return [node.inputs[name] for name in ("Strength", "Distance") if name in node.inputs]
+    if channel_name == "Emission":
+        return [surface(material).inputs["Emission Strength"]] if surface(material) is not None else []
+    return []
+
+
 def available_channels(material):
     """Names of the channels that can still be added."""
     shader = surface(material)
     tree = paint_system_tree(material)
     if shader is None or tree is None:
         return []
-    node = group_node(material)
-    return [name for name in SURFACE_INPUTS[shader.bl_idname] if name not in node.outputs]
+    taken = set(group_node(material).outputs.keys())
+    normals, first = normal_nodes(shader)
+    if first.is_linked and not any(node.bl_idname == "ShaderNodeNormalMap" for node in normals):
+        taken.add("Normal")  # something else makes the normal, and that has no color to paint on
+    return [name for name in SURFACE_INPUTS[shader.bl_idname] if name not in taken]

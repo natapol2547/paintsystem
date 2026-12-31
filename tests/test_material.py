@@ -4,8 +4,8 @@ import pytest
 from paint_system.material import find, setup
 from paint_system.material.uv import ensure_uv_map
 from paint_system.stack import edit, images
-from paint_system.stack.active import active_channel, active_layer
-from paint_system.stack.read import channel_outputs, rows
+from paint_system.stack.active import active_channel, active_layer, select_channel
+from paint_system.stack.read import channel_outputs, is_data, rows
 
 
 def snapshot(material):
@@ -131,12 +131,12 @@ def test_channels(cube):
     principled(material).inputs["Roughness"].default_value = 0.25
     before = snapshot(material)
     tree = setup.ensure_tree(cube)
-    assert find.available_channels(material) == ["Metallic", "Roughness", "Alpha"]
+    assert find.available_channels(material) == ["Metallic", "Roughness", "Alpha", "Emission", "Normal", "Height"]
 
     setup.add_channel(tree, "Roughness")
     assert active_channel(tree).channel_name == "Roughness"
     assert active_layer(tree) == rows(active_channel(tree))[0].layer
-    assert find.available_channels(material) == ["Metallic", "Alpha"]
+    assert "Roughness" not in find.available_channels(material)
     assert tuple(find.group_node(material).inputs["Roughness"].default_value) == (0.25, 0.25, 0.25, 1.0)
     assert principled(material).inputs["Roughness"].is_linked
 
@@ -147,6 +147,86 @@ def test_channels(cube):
     assert len(tree.nodes) == 2
 
     setup.add_channel(tree, "Metallic")
+    setup.remove(material)
+    assert snapshot(material) == before
+
+
+def normals(material):
+    """The kinds of nodes in front of the shader's Normal, nearest first, up to the first that is no Bump."""
+    nodes, last = find.normal_nodes(principled(material))
+    kinds = [node.bl_idname for node in nodes]
+    if last.is_linked and last.links[0].from_node not in nodes:
+        kinds.append(last.links[0].from_node.bl_idname)
+    return kinds
+
+
+BUMP, NORMAL_MAP = "ShaderNodeBump", "ShaderNodeNormalMap"
+
+
+@pytest.mark.parametrize("order", [("Height", "Normal"), ("Normal", "Height")])
+def test_height_goes_on_top_of_the_normal_map(cube, order):
+    material = cube.active_material
+    before = snapshot(material)
+    tree = setup.ensure_tree(cube)
+    for name in order:
+        setup.add_channel(tree, name)
+    assert normals(material) == [BUMP, NORMAL_MAP]
+    group = find.group_node(material)
+    assert tuple(group.inputs["Height"].default_value) == (0.5, 0.5, 0.5, 1.0)
+    assert tuple(group.inputs["Normal"].default_value) == (0.5, 0.5, 1.0, 1.0)
+
+    for name in order:
+        select_channel(tree, next(node for node in tree.nodes if getattr(node, "channel_name", None) == name))
+        setup.remove_channel(active_channel(tree))
+    assert normals(material) == []
+    setup.remove(material)
+    assert snapshot(material) == before
+
+
+def test_the_material_has_a_normal_map_already(cube):
+    material = cube.active_material
+    nodes, links = material.node_tree.nodes, material.node_tree.links
+    texture, normal_map = nodes.new("ShaderNodeTexImage"), nodes.new(NORMAL_MAP)
+    links.new(texture.outputs["Color"], normal_map.inputs["Color"])
+    links.new(normal_map.outputs["Normal"], principled(material).inputs["Normal"])
+    before = snapshot(material)
+    tree = setup.ensure_tree(cube)
+    setup.add_channel(tree, "Normal")
+    setup.add_channel(tree, "Height")
+    group = find.group_node(material)
+    assert group.inputs["Normal"].links[0].from_node == texture
+    assert find.normal_node(material, "Normal") == normal_map
+    assert normals(material) == [BUMP, NORMAL_MAP]
+    setup.remove(material)
+    assert snapshot(material) == before
+
+
+def test_a_normal_that_is_not_a_normal_map(cube):
+    material = cube.active_material
+    geometry = material.node_tree.nodes.new("ShaderNodeNewGeometry")
+    material.node_tree.links.new(geometry.outputs["Normal"], principled(material).inputs["Normal"])
+    before = snapshot(material)
+    tree = setup.ensure_tree(cube)
+    assert "Normal" not in find.available_channels(material)
+    setup.add_channel(tree, "Height")
+    assert normals(material) == [BUMP, "ShaderNodeNewGeometry"]
+    setup.remove(material)
+    assert snapshot(material) == before
+
+
+@pytest.mark.parametrize("strength", [0.0, 3.0])
+def test_emission_shows_only_where_it_is_painted(cube, strength):
+    material = cube.active_material
+    shader = principled(material)
+    shader.inputs["Emission Color"].default_value = (0.1, 0.2, 0.3, 1.0)
+    shader.inputs["Emission Strength"].default_value = strength
+    before = snapshot(material)
+    tree = setup.ensure_tree(cube)
+    setup.add_channel(tree, "Emission")
+    assert shader.inputs["Emission Strength"].default_value == (strength or 1.0)
+    base = tuple(find.group_node(material).inputs["Emission"].default_value)
+    assert base == pytest.approx((0.1, 0.2, 0.3, 1.0) if strength else (0.0, 0.0, 0.0, 1.0))
+    assert not is_data(active_channel(tree))
     setup.remove(material)
     assert snapshot(material) == before
 

@@ -10,7 +10,8 @@ from .icons import icon
 
 
 def channel_icon(name):
-    return icon("color_socket" if name == "Color" else "float_socket")
+    kinds = {"Color": "color_socket", "Emission": "color_socket", "Normal": "vector_socket"}
+    return icon(kinds.get(name, "float_socket"))
 
 
 class PAINT_SYSTEM_MT_add_layer(Menu):

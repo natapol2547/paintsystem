@@ -90,7 +90,7 @@ def channel_outputs(tree):
 
 def is_data(channel):
     """True for channels that hold numbers instead of colors, such as Roughness."""
-    return channel.channel_name != "Color"
+    return channel.channel_name not in {"Color", "Emission"}
 
 
 def mask_of(layer):

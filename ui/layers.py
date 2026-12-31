@@ -240,6 +240,7 @@ class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
         _draw_side_buttons(row.column(align=True))
         if layer is not None:
             _draw_settings(layout, context, tree, layer)
+        _draw_strength(layout, context.object.active_material, channel.channel_name)
 
 
 def _draw_start(layout, context):
@@ -359,6 +360,20 @@ def _draw_settings(layout, context, tree, layer):
     elif not is_folder(source):
         source.draw_settings(context, settings.box())
     _draw_mask(settings, context, tree, layer)
+
+
+def _draw_strength(layout, material, channel_name):
+    inputs = find.strength_inputs(material, channel_name)
+    if not inputs:
+        return
+    header, body = layout.panel("paint_system_strength")
+    header.label(text=f"{channel_name} Settings", **channel_icon(channel_name))
+    if body is not None:
+        column = body.box().column()
+        for socket in inputs:
+            row = column.row()
+            row.enabled = not socket.is_linked
+            row.prop(socket, "default_value", text=socket.name)
 
 
 def _draw_image(layout, context, node):

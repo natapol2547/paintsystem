@@ -121,6 +121,15 @@ def test_base_color_of_other_channels(cube):
     assert "default_value | Base | mute" in layers()
 
 
+def test_strength_of_a_channel(cube):
+    setup.ensure_tree(cube)
+    ops.add_channel(name="Roughness")
+    assert "Roughness Settings" not in layers()
+    for name in ("Height", "Normal", "Emission"):
+        ops.add_channel(name=name)
+        assert f"{name} Settings" in layers()
+
+
 def test_warning_before_painting_on_the_original_image(cube):
     use_as_base(cube.active_material, "ShaderNodeTexImage").image = images.new("bricks.png", 4, 4)
     setup.ensure_tree(cube)

@@ -5,10 +5,14 @@ from ..nodes import changes
 from ..nodes.channel_output import alpha_socket
 from ..nodes.tree import TREE_IDNAME
 from ..stack import edit, images
+from ..stack.read import channel_outputs
 from . import find
 
 NODE_SPACE = 260.0
+BUMP = {"Height": 0.5, "Distance": 0.05, "Filter Width": 1.0}  # so that paint can go up and down, and edges show
 COLOR_ALPHA = alpha_socket("Color")
+MADE = "paint_system_made"  # marks a node that is only there for a channel
+EMISSION = "paint_system_emission"  # on the group node: the emission color of a shader that had it turned off
 
 
 def ensure_tree(obj):
@@ -44,10 +48,7 @@ def remove_channel(channel):
     materials = find.materials_using(tree)
     shaders = [find.surface(material) for material in materials]
     for material in materials:
-        group = find.group_node(material)
-        _disconnect(material, group, name)
-        if name == "Color":
-            _disconnect(material, group, COLOR_ALPHA)
+        _disconnect_channel(material, name)
     edit.remove_channel(tree, channel)
     if name == "Alpha":
         for material, shader in zip(materials, shaders):
@@ -60,8 +61,8 @@ def remove(material):
     group = find.group_node(material)
     tree = find.paint_system_tree(material)
     shader_group = group.node_tree
-    for socket in group.inputs:
-        _disconnect(material, group, socket.name)
+    for channel in channel_outputs(tree):
+        _disconnect_channel(material, channel.channel_name)
     material.node_tree.nodes.remove(group)
     if not find.materials_using(tree):
         bpy.data.node_groups.remove(tree)
@@ -124,9 +125,77 @@ def _connect_channel(material, name):
         return
     if name == "Alpha":  # takes the shader's Alpha over from the Color channel
         _disconnect(material, group, COLOR_ALPHA)
-    _connect(material, group, name, shader.inputs[find.SURFACE_INPUTS[shader.bl_idname][name]])
+    if name in find.NORMAL_NODES:
+        target = _normal_input(material, shader, name)
+    else:
+        target = shader.inputs[find.SURFACE_INPUTS[shader.bl_idname][name]]
+    _connect(material, group, name, target)
     if name == "Color":
         _connect_color_alpha(material, group, shader)
+    elif name == "Emission":
+        _turn_on_emission(group, shader)
+
+
+def _disconnect_channel(material, name):
+    """Give the shader back what it had before the channel."""
+    group = find.group_node(material)
+    normal_node = find.normal_node(material, name)
+    targets = [link.to_node for link in group.outputs[name].links]
+    _disconnect(material, group, name)
+    if name == "Color":
+        _disconnect(material, group, COLOR_ALPHA)
+    elif name == "Emission" and EMISSION in group:
+        for shader in targets:
+            shader.inputs["Emission Strength"].default_value = 0.0
+            shader.inputs["Emission Color"].default_value = group[EMISSION]
+        del group[EMISSION]
+    if normal_node is not None and MADE in normal_node:
+        _take_out(material, normal_node)
+
+
+def _turn_on_emission(group, shader):
+    """Paint can only glow with a strength above 0. Without paint, a shader that had 0 should stay dark."""
+    strength = shader.inputs["Emission Strength"]
+    if strength.is_linked or strength.default_value > 0.0 or group.inputs["Emission"].is_linked:
+        return
+    strength.default_value = 1.0
+    group[EMISSION] = tuple(group.inputs["Emission"].default_value)
+    group.inputs["Emission"].default_value = (0.0, 0.0, 0.0, 1.0)
+
+
+def _normal_input(material, shader, name):
+    """The input that the Height or Normal channel paints. Adds the node that it belongs to if there is none."""
+    idname, input_name = find.NORMAL_NODES[name]
+    in_use, first = find.normal_nodes(shader)
+    node = next((node for node in in_use if node.bl_idname == idname), None)
+    if node is None:
+        target = shader.inputs["Normal"] if name == "Height" else first
+        node = material.node_tree.nodes.new(idname)
+        node[MADE] = True
+        node.location = shader.location.x - NODE_SPACE, shader.location.y - 400.0 - 200.0 * len(in_use)
+        if name == "Height":
+            for socket in node.inputs:
+                if socket.name in BUMP:
+                    socket.default_value = BUMP[socket.name]
+        _put_before(material, node, target)
+    return node.inputs[input_name]
+
+
+def _put_before(material, node, target):
+    links = material.node_tree.links
+    if target.is_linked:
+        links.new(target.links[0].from_socket, node.inputs["Normal"])
+    links.new(node.outputs["Normal"], target)
+
+
+def _take_out(material, node):
+    """Remove a node that changes a normal, and link what came before it to what came after."""
+    links = material.node_tree.links
+    before = node.inputs.get("Normal")
+    if before is not None and before.is_linked:
+        for link in list(node.outputs["Normal"].links):
+            links.new(before.links[0].from_socket, link.to_socket)
+    material.node_tree.nodes.remove(node)
 
 
 def _connect_color_alpha(material, group, shader):
