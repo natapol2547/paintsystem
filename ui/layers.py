@@ -170,7 +170,7 @@ class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
         layers.scale_y = ROW
         layers.template_list(
             "PAINT_SYSTEM_UL_layers", "", tree, "nodes", tree, "active_layer_index",
-            rows=min(max(6, len(visible_rows(active_channel(tree)))), 7))
+            rows=min(max(6, len(visible_rows(active_channel(tree)))), 8))
         _draw_side_buttons(row.column(align=True))
         if layer is not None:
             _draw_settings(layout, context, tree, layer)
@@ -192,10 +192,12 @@ def _draw_start(layout, context):
         _draw_base_row(base, find.base(material))
         base.label(icon='LOCKED')
     row = box.row(align=True)
-    row.scale_x = row.scale_y = ROW
+    row.scale_y = ROW
     row.operator_context = 'INVOKE_REGION_WIN'
     row.operator("paint_system.new_image_layer", text="New Layer", **icon("layer_add"))
-    row.menu("PAINT_SYSTEM_MT_add_layer", text="")
+    more = row.row(align=True)
+    more.scale_x = more.ui_units_x = ROW  # a menu without text would take half the row
+    more.menu("PAINT_SYSTEM_MT_add_layer", text="", icon='DOWNARROW_HLT')
 
 
 def _draw_blending(layout, context, layer):
