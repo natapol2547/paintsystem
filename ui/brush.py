@@ -1,6 +1,7 @@
 """Blender's own brush and color settings, inside the main panel."""
 from bl_ui.properties_paint_common import BrushAssetShelf, UnifiedPaintPanel, brush_settings
 
+from . import color_window
 from .icons import icon
 
 
@@ -40,6 +41,7 @@ def draw_color(layout, context):
     UnifiedPaintPanel.prop_unified_color(pair, context, brush, "color", text="")
     UnifiedPaintPanel.prop_unified_color(pair, context, brush, "secondary_color", text="")
     swatches.operator("paint.brush_colors_flip", text="", icon='FILE_REFRESH')
+    color_window.draw_toggle(header, context)
     if body is None:
         return
     UnifiedPaintPanel.prop_unified_color_picker(body.row(), context, brush, "color", value_slider=True)

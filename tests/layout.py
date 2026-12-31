@@ -115,7 +115,9 @@ class Context:
 
     def __init__(self, width=300):
         self.region = SimpleNamespace(width=width)
-        self.preferences = SimpleNamespace(system=SimpleNamespace(ui_scale=1.0))  # 0 without a window
+        self.preferences = SimpleNamespace(
+            system=SimpleNamespace(ui_scale=1.0),  # 0 without a window
+            view=bpy.context.preferences.view)
 
     def __getattr__(self, name):
         return getattr(bpy.context, name)

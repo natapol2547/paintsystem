@@ -204,6 +204,10 @@ def test_brush_and_color(cube):
         assert {"color", "size", "strength"} <= set(draw(bpy.types.PAINT_SYSTEM_PT_paint_menu))
 
 
+def test_color_window_settings():
+    assert {"paint_system_color_model", "color_picker_type"} <= set(draw(bpy.types.PAINT_SYSTEM_PT_color_window))
+
+
 def test_drawing_changes_nothing(cube):
     ops.new_image_layer(size='CUSTOM', width=8, height=8)
     before = [(node.name, node.select) for node in tree().nodes], len(bpy.data.images)
