@@ -1,7 +1,7 @@
 from bpy.props import IntProperty
 from bpy.types import Operator
 
-from ..material import setup
+from ..material import find, setup
 from .common import current_tree, mesh_object
 
 
@@ -20,6 +20,22 @@ class PAINT_SYSTEM_OT_remove(Operator):
 
     def execute(self, context):
         setup.remove(mesh_object(context).active_material)
+        return {'FINISHED'}
+
+
+class PAINT_SYSTEM_OT_make_single_user(Operator):
+    """Other materials use the same layers. Click to give this material its own copy"""
+    bl_idname = "paint_system.make_single_user"
+    bl_label = "Make Layers Single-User"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        tree = current_tree(context)
+        return tree is not None and len(find.materials_using(tree)) > 1
+
+    def execute(self, context):
+        setup.make_single_user(mesh_object(context).active_material)
         return {'FINISHED'}
 
 
@@ -55,4 +71,9 @@ class PAINT_SYSTEM_OT_select_material(Operator):
         return {'FINISHED'}
 
 
-classes = (PAINT_SYSTEM_OT_remove, PAINT_SYSTEM_OT_add_surface, PAINT_SYSTEM_OT_select_material)
+classes = (
+    PAINT_SYSTEM_OT_remove,
+    PAINT_SYSTEM_OT_make_single_user,
+    PAINT_SYSTEM_OT_add_surface,
+    PAINT_SYSTEM_OT_select_material,
+)

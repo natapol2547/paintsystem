@@ -3,10 +3,9 @@ import pytest
 
 from paint_system.material import find, setup
 from paint_system.material.uv import ensure_uv_map
+from paint_system.stack import edit, images
 from paint_system.stack.active import active_channel, active_layer
 from paint_system.stack.read import rows
-
-SOLID = "PaintSystemSolidColorLayerNode"
 
 
 def snapshot(material):
@@ -171,3 +170,28 @@ def test_uv_map_is_made_only_when_missing(cube):
     assert len(cube.data.uv_layers) == 0
     assert cube.select_get() and other.select_get()
     assert other.mode == 'OBJECT'
+
+
+def test_single_user_copy(cube):
+    original = cube.active_material
+    principled(original).inputs["Base Color"].default_value = (0.1, 0.2, 0.3, 1.0)
+    tree = setup.ensure_tree(cube)
+    setup.add_channel(original, "Roughness")
+    layer = edit.add_layer(tree, "PaintSystemImageLayerNode", "Paint", image=images.new("Paint", 4, 4))
+    material = original.copy()
+    texture = material.node_tree.nodes.new("ShaderNodeTexImage")
+    material.node_tree.links.new(texture.outputs[0], find.group_node(material).inputs["Roughness"])
+    assert set(find.materials_using(tree)) == {original, material}
+
+    setup.make_single_user(material)
+    copy = find.paint_system_tree(material)
+    assert copy != tree
+    assert find.materials_using(tree) == [original]
+    group = find.group_node(material)
+    assert group.node_tree == copy.shader_group != tree.shader_group
+    assert tuple(group.inputs["Color"].default_value) == pytest.approx((0.1, 0.2, 0.3, 1.0))
+    assert group.inputs["Roughness"].links[0].from_node == texture
+    assert principled(material).inputs["Base Color"].links[0].from_socket == group.outputs["Color"]
+    assert principled(material).inputs["Roughness"].links[0].from_socket == group.outputs["Roughness"]
+    painted = next(node for node in copy.nodes if node.label == "Paint")
+    assert painted.image not in {None, layer.image}

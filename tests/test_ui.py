@@ -108,6 +108,15 @@ def test_warning_before_painting_on_the_original_image(cube):
     assert "Strokes change the original image" in layers()
 
 
+def test_shared_layers_show_how_many_materials_use_them(cube):
+    setup.ensure_tree(cube)
+    assert "2" not in main()
+    cube.active_material = cube.active_material.copy()
+    assert "2" in main()
+    ops.make_single_user()
+    assert "2" not in main()
+
+
 def test_node_editor_follows_the_object(cube):
     setup.ensure_tree(cube)
     get_tree = type(tree()).get_from_context

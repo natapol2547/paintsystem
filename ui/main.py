@@ -60,6 +60,10 @@ def _draw_material(layout, obj):
     row.menu("PAINT_SYSTEM_MT_material", text="" if material else "Empty Slot", icon='MATERIAL')
     if material is not None:
         row.prop(material, "name", text="")
+    tree = find.paint_system_tree(material)
+    users = len(find.materials_using(tree)) if tree is not None else 0
+    if users > 1:
+        row.operator("paint_system.make_single_user", text=str(users))
 
 
 def _draw_channels(layout, context):

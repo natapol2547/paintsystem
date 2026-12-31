@@ -1,8 +1,9 @@
 """Puts Paint System into a material, and takes it out again."""
 import bpy
 
+from ..nodes import changes
 from ..nodes.tree import TREE_IDNAME
-from ..stack import edit
+from ..stack import edit, images
 from . import find
 
 NODE_SPACE = 260.0
@@ -47,9 +48,32 @@ def remove(material):
         if socket.type == 'RGBA':
             _disconnect(material, group, socket.name)
     material.node_tree.nodes.remove(group)
-    if not any(find.paint_system_tree(other) == tree for other in bpy.data.materials):
+    if not find.materials_using(tree):
         bpy.data.node_groups.remove(tree)
         bpy.data.node_groups.remove(shader_group)
+
+
+def make_single_user(material):
+    """Give a material its own copy of layers that it shares with other materials, images included."""
+    group = find.group_node(material)
+    tree = find.paint_system_tree(material).copy()
+    with changes.grouped():
+        for node in tree.nodes:
+            if getattr(node, "image", None) is not None:
+                node.image = images.duplicate(node.image)
+        changes.notify(tree)
+
+    links = material.node_tree.links
+    sources = {link.to_socket.name: link.from_socket for socket in group.inputs for link in socket.links}
+    values = {socket.name: _as_color(socket.default_value) for socket in group.inputs if socket.type == 'RGBA'}
+    targets = [(link.from_socket.name, link.to_socket) for socket in group.outputs for link in socket.links]
+    group.node_tree = tree.shader_group
+    for name, value in values.items():
+        group.inputs[name].default_value = value
+    for name, source in sources.items():
+        links.new(source, group.inputs[name])
+    for name, target in targets:
+        links.new(group.outputs[name], target)
 
 
 def add_surface(obj):

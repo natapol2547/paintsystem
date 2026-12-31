@@ -34,6 +34,10 @@ def paint_system_tree(material):
     return tree_of(node.node_tree) if node is not None else None
 
 
+def materials_using(tree):
+    return [material for material in bpy.data.materials if paint_system_tree(material) == tree]
+
+
 def surface(material):
     """The Principled or Diffuse BSDF that feeds the active Material Output, or None.
 
