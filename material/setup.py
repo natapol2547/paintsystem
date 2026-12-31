@@ -2,11 +2,13 @@
 import bpy
 
 from ..nodes import changes
+from ..nodes.channel_output import alpha_socket
 from ..nodes.tree import TREE_IDNAME
 from ..stack import edit, images
 from . import find
 
 NODE_SPACE = 260.0
+COLOR_ALPHA = alpha_socket("Color")
 
 
 def ensure_tree(obj):
@@ -24,19 +26,26 @@ def ensure_tree(obj):
     group.node_tree = tree.shader_group
     group.width = 200.0
     group.location = shader.location.x - NODE_SPACE, shader.location.y
-    _connect(material, group, shader, "Color")
+    _connect_channel(material, "Color")
     return tree
 
 
 def add_channel(material, name):
     edit.add_channel(find.paint_system_tree(material), name)
-    _connect(material, find.group_node(material), find.surface(material), name)
+    _connect_channel(material, name)
 
 
 def remove_channel(material, channel):
     """Remove a channel and its layers. The material gets back what it had before."""
-    _disconnect(material, find.group_node(material), channel.channel_name)
+    name = channel.channel_name
+    group = find.group_node(material)
+    shader = find.surface(material)
+    _disconnect(material, group, name)
+    if name == "Color":
+        _disconnect(material, group, COLOR_ALPHA)
     edit.remove_channel(channel.id_data, channel)
+    if name == "Alpha" and shader is not None:
+        _connect_color_alpha(material, group, shader)
 
 
 def remove(material):
@@ -44,9 +53,8 @@ def remove(material):
     group = find.group_node(material)
     tree = find.paint_system_tree(material)
     shader_group = group.node_tree
-    for socket in list(group.inputs):
-        if socket.type == 'RGBA':
-            _disconnect(material, group, socket.name)
+    for socket in group.inputs:
+        _disconnect(material, group, socket.name)
     material.node_tree.nodes.remove(group)
     if not find.materials_using(tree):
         bpy.data.node_groups.remove(tree)
@@ -66,7 +74,7 @@ def make_single_user(material):
 
     links = material.node_tree.links
     sources = {link.to_socket.name: link.from_socket for socket in group.inputs for link in socket.links}
-    values = {socket.name: _as_color(socket.default_value) for socket in group.inputs if socket.type == 'RGBA'}
+    values = {socket.name: _value(socket) for socket in group.inputs}
     targets = [(link.from_socket.name, link.to_socket) for socket in group.outputs for link in socket.links]
     group.node_tree = tree.shader_group
     for name, value in values.items():
@@ -100,21 +108,36 @@ def _ensure_material(obj):
     return material
 
 
-def _connect(material, group, shader, name):
+def _connect_channel(material, name):
+    group = find.group_node(material)
+    shader = find.surface(material)
+    if name == "Alpha":  # takes the shader's Alpha over from the Color channel
+        _disconnect(material, group, COLOR_ALPHA)
+    _connect(material, group, name, shader.inputs[find.SURFACE_INPUTS[shader.bl_idname][name]])
+    if name == "Color":
+        _connect_color_alpha(material, group, shader)
+
+
+def _connect_color_alpha(material, group, shader):
+    """Let the alpha of the Color channel drive the shader's Alpha, unless an Alpha channel does."""
+    if COLOR_ALPHA in group.inputs and "Alpha" not in group.inputs and "Alpha" in shader.inputs:
+        _connect(material, group, COLOR_ALPHA, shader.inputs["Alpha"])
+
+
+def _connect(material, group, name, target):
     """Put the group between a shader's input and whatever feeds it now."""
     links = material.node_tree.links
-    target = shader.inputs[find.SURFACE_INPUTS[shader.bl_idname][name]]
     if target.is_linked:
         source = target.links[0].from_socket
         links.new(source, group.inputs[name])
         _make_room(source.node, group)
     else:
-        group.inputs[name].default_value = _as_color(target.default_value)
+        _set_value(group.inputs[name], _value(target))
     links.new(group.outputs[name], target)
 
 
 def _disconnect(material, group, name):
-    """Give every input the group feeds what the group itself was fed."""
+    """Give every input the group feeds what the group itself was fed, and reset the group's own input."""
     links = material.node_tree.links
     socket = group.inputs[name]
     source = socket.links[0].from_socket if socket.is_linked else None
@@ -123,14 +146,23 @@ def _disconnect(material, group, name):
             links.new(source, target)
             continue
         links.remove(target.links[0])
-        if target.type == 'RGBA':
-            target.default_value = socket.default_value
-        elif target.type == 'VALUE':
-            target.default_value = socket.default_value[0]
+        _set_value(target, _value(socket))
+    if source is not None:
+        links.remove(socket.links[0])
+    _set_value(socket, 1.0)
 
 
-def _as_color(value):
-    return (value, value, value, 1.0) if isinstance(value, float) else tuple(value)
+def _value(socket):
+    """The value of a socket when nothing is linked to it: a number, or a tuple for colors."""
+    return tuple(socket.default_value) if socket.type == 'RGBA' else socket.default_value
+
+
+def _set_value(socket, value):
+    """Set a color from a number or the other way around, if the socket holds one of the two."""
+    if socket.type == 'RGBA':
+        socket.default_value = value if isinstance(value, tuple) else (value, value, value, 1.0)
+    elif socket.type == 'VALUE':
+        socket.default_value = value[0] if isinstance(value, tuple) else value
 
 
 def _make_room(source, group):

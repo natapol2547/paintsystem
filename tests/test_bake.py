@@ -6,7 +6,7 @@ from paint_system.material import find, setup
 from paint_system.paint.canvas import canvas_of
 from paint_system.stack import edit, images
 from paint_system.stack.active import active_channel
-from paint_system.stack.read import channel_outputs
+from paint_system.stack.read import channel_outputs, rows
 
 ops = bpy.ops.paint_system
 
@@ -54,6 +54,16 @@ def test_bake_keeps_what_is_painted_where(plane):
     assert pixel(image, 0.75, 0.25) == GREEN
     assert pixel(image, 0.75, 0.75) == RED
     assert image.pixels[(48 * 64 + 16) * 4 + 3] == pytest.approx(0.0, abs=0.01)
+
+
+def test_see_through_base_shows_in_the_bake(plane):
+    plane.active_material.paint_system_base_color = (0.0, 1.0, 0.0, 0.5)
+    tree = find.paint_system_tree(plane.active_material)
+    image = start_bake(plane).bake_image
+    assert pixel(image) == (0.0, 1.0, 0.0, 0.5)
+    edit.add_layer(tree, SOLID, "Red", color=(1.0, 0.0, 0.0, 0.5))
+    rows(active_channel(tree))[-1].layer.mute = True
+    assert pixel(start_bake(plane).bake_image) == (1.0, 0.0, 0.0, 0.5)
 
 
 def test_bake_leaves_the_scene_alone(plane):

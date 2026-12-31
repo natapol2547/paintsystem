@@ -7,6 +7,11 @@ from .changes import notify_owner
 from .sockets import PaintSystemLayerSocket
 
 
+def alpha_socket(channel_name):
+    """The name of the socket for a channel's alpha, next to the one for its color."""
+    return f"{channel_name} Alpha"
+
+
 class PaintSystemChannelOutputNode(PaintSystemNode, Node):
     """The end of a layer stack. Each one is a channel of the material"""
     bl_idname = "PaintSystemChannelOutputNode"

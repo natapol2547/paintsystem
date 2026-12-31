@@ -1,4 +1,5 @@
 """Turns a Paint System tree into a plan for its shader node group."""
+from ..nodes.channel_output import alpha_socket
 from ..nodes.common import RESULT
 from ..nodes.folder import CONTENTS, PASS_THROUGH
 from ..nodes.plan import GROUP_INPUT, GROUP_OUTPUT, LayerColor, Output, Plan, add_image
@@ -41,7 +42,7 @@ def _add_channel_sockets(plan, channel):
             socket_key(channel, "color", in_out), name, in_out, "NodeSocketColor",
             default=(1.0, 1.0, 1.0, 1.0) if is_input else None)
         plan.add_socket(
-            socket_key(channel, "alpha", in_out), f"{name} Alpha", in_out, "NodeSocketFloat",
+            socket_key(channel, "alpha", in_out), alpha_socket(name), in_out, "NodeSocketFloat",
             default=1.0 if is_input else None, limits=(0.0, 1.0) if is_input else None)
 
 

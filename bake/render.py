@@ -5,6 +5,7 @@ from typing import NamedTuple
 import bpy
 
 from ..material import find
+from ..nodes.channel_output import alpha_socket
 from ..stack import images
 from ..stack.read import is_data
 
@@ -34,7 +35,7 @@ def render_channel(material, channel, size, target):
     alpha = images.new("Alpha", *size, is_data=True)
     try:
         _render_socket(material, group.outputs[channel.channel_name], image, target)
-        _render_socket(material, group.outputs[f"{channel.channel_name} Alpha"], alpha, target)
+        _render_socket(material, group.outputs[alpha_socket(channel.channel_name)], alpha, target)
         images.set_alpha(image, alpha)
         images.store(image)
     except RuntimeError:

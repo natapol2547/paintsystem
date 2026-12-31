@@ -5,7 +5,7 @@ from paint_system.material import find, setup
 from paint_system.material.uv import ensure_uv_map
 from paint_system.stack import edit, images
 from paint_system.stack.active import active_channel, active_layer
-from paint_system.stack.read import rows
+from paint_system.stack.read import channel_outputs, rows
 
 
 def snapshot(material):
@@ -151,6 +151,103 @@ def test_channels(cube):
     assert snapshot(material) == before
 
 
+def alpha_source(material):
+    """The socket of the Paint System group that drives the shader's Alpha, or None."""
+    link = next(iter(principled(material).inputs["Alpha"].links), None)
+    return link.from_socket.name if link is not None and link.from_node == find.group_node(material) else None
+
+
+def test_the_color_channel_drives_alpha(cube):
+    material = cube.active_material
+    principled(material).inputs["Alpha"].default_value = 0.75
+    before = snapshot(material)
+    setup.ensure_tree(cube)
+    assert alpha_source(material) == "Color Alpha"
+    assert find.group_node(material).inputs["Color Alpha"].default_value == 0.75
+
+    setup.remove(material)
+    assert snapshot(material) == before
+
+
+def test_an_alpha_texture_stays_under_the_layers(cube):
+    material = cube.active_material
+    texture = material.node_tree.nodes.new("ShaderNodeTexImage")
+    material.node_tree.links.new(texture.outputs["Color"], principled(material).inputs["Base Color"])
+    material.node_tree.links.new(texture.outputs["Alpha"], principled(material).inputs["Alpha"])
+    before = snapshot(material)
+    setup.ensure_tree(cube)
+    group = find.group_node(material)
+    assert group.inputs["Color Alpha"].links[0].from_socket == texture.outputs["Alpha"]
+    assert alpha_source(material) == "Color Alpha"
+
+    setup.remove(material)
+    assert snapshot(material) == before
+
+
+@pytest.mark.parametrize("has_texture", [False, True])
+def test_an_alpha_channel_takes_over_from_the_color(cube, has_texture):
+    material = cube.active_material
+    alpha = principled(material).inputs["Alpha"]
+    alpha.default_value = 0.75
+    if has_texture:
+        texture = material.node_tree.nodes.new("ShaderNodeTexImage")
+        material.node_tree.links.new(texture.outputs["Alpha"], alpha)
+    before = snapshot(material)
+    tree = setup.ensure_tree(cube)
+    with_color = snapshot(material)
+
+    setup.add_channel(material, "Alpha")
+    group = find.group_node(material)
+    assert alpha_source(material) == "Alpha"
+    assert not group.inputs["Color Alpha"].is_linked
+    assert group.inputs["Color Alpha"].default_value == 1.0
+    if has_texture:
+        assert group.inputs["Alpha"].links[0].from_node == texture
+    else:
+        assert group.inputs["Alpha"].default_value[0] == 0.75
+
+    setup.remove_channel(material, active_channel(tree))
+    assert snapshot(material) == with_color
+    setup.add_channel(material, "Alpha")
+    setup.remove(material)
+    assert snapshot(material) == before
+
+
+def test_removing_the_color_channel_restores_alpha(cube):
+    material = cube.active_material
+    principled(material).inputs["Alpha"].default_value = 0.75
+    tree = setup.ensure_tree(cube)
+    setup.add_channel(material, "Roughness")
+    setup.remove_channel(material, channel_outputs(tree)[0])
+    assert not principled(material).inputs["Alpha"].is_linked
+    assert principled(material).inputs["Alpha"].default_value == 0.75
+
+
+def test_a_shader_without_alpha(cube):
+    material = cube.active_material
+    nodes = material.node_tree.nodes
+    nodes.remove(principled(material))
+    diffuse = nodes.new("ShaderNodeBsdfDiffuse")
+    output = node_of(material, "ShaderNodeOutputMaterial")
+    material.node_tree.links.new(diffuse.outputs[0], output.inputs["Surface"])
+    setup.ensure_tree(cube)
+    assert not find.group_node(material).outputs["Color Alpha"].is_linked
+    material.paint_system_base_color = (0.5, 0.25, 0.0, 0.5)
+    assert tuple(material.paint_system_base_color) == (0.5, 0.25, 0.0, 0.5)
+
+
+def test_base_color_has_an_alpha(cube):
+    material = cube.active_material
+    material.paint_system_base_color = (0.5, 0.25, 0.0, 0.5)
+    assert principled(material).inputs["Alpha"].default_value == 0.5
+    setup.ensure_tree(cube)
+    assert tuple(material.paint_system_base_color) == (0.5, 0.25, 0.0, 0.5)
+    material.paint_system_base_color = (1.0, 0.0, 0.0, 0.25)
+    group = find.group_node(material)
+    assert tuple(group.inputs["Color"].default_value)[:3] == (1.0, 0.0, 0.0)
+    assert group.inputs["Color Alpha"].default_value == 0.25
+
+
 def test_removing_from_one_of_two_materials_keeps_the_layers(cube):
     tree = setup.ensure_tree(cube)
     copy = cube.active_material.copy()
@@ -178,6 +275,7 @@ def test_uv_map_is_made_only_when_missing(cube):
 def test_single_user_copy(cube):
     original = cube.active_material
     principled(original).inputs["Base Color"].default_value = (0.1, 0.2, 0.3, 1.0)
+    principled(original).inputs["Alpha"].default_value = 0.75
     tree = setup.ensure_tree(cube)
     setup.add_channel(original, "Roughness")
     layer = edit.add_layer(tree, "PaintSystemImageLayerNode", "Paint", image=images.new("Paint", 4, 4))
@@ -193,7 +291,9 @@ def test_single_user_copy(cube):
     group = find.group_node(material)
     assert group.node_tree == copy.shader_group != tree.shader_group
     assert tuple(group.inputs["Color"].default_value) == pytest.approx((0.1, 0.2, 0.3, 1.0))
+    assert group.inputs["Color Alpha"].default_value == 0.75
     assert group.inputs["Roughness"].links[0].from_node == texture
+    assert principled(material).inputs["Alpha"].links[0].from_socket == group.outputs["Color Alpha"]
     assert principled(material).inputs["Base Color"].links[0].from_socket == group.outputs["Color"]
     assert principled(material).inputs["Roughness"].links[0].from_socket == group.outputs["Roughness"]
     painted = next(node for node in copy.nodes if node.label == "Paint")
