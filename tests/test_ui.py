@@ -178,8 +178,9 @@ def test_brush_and_color(cube):
     ops.toggle_paint_mode()
     shown = main(open_panels=EVERY_PANEL)
     assert "Brush" in shown
-    if bpy.context.tool_settings.image_paint.brush is not None:
+    if bpy.context.tool_settings.image_paint.brush is not None:  # only in Blender 4.2, without the full app
         assert "Color Palette" in shown
+        assert {"color", "size", "strength"} <= set(draw(bpy.types.PAINT_SYSTEM_PT_paint_menu))
 
 
 def test_drawing_changes_nothing(cube):

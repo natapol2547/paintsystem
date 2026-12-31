@@ -1,8 +1,8 @@
 import bpy
 
-from . import icons, keymap, layers, main, menus, node_editor, thumbnails
+from . import icons, keymap, layers, main, menus, node_editor, paint_menu, thumbnails
 
-classes = menus.classes + main.classes + layers.classes
+classes = menus.classes + main.classes + layers.classes + paint_menu.classes
 
 
 def register():

@@ -14,6 +14,9 @@ def register():
     keymap_item = keymap.keymap_items.new("paint.sample_color", 'I', 'PRESS')
     keymap_item.properties.merged = True  # the color on screen, not of one layer
     _items.append((keymap, keymap_item))
+    keymap_item = keymap.keymap_items.new("wm.call_panel", 'RIGHTMOUSE', 'PRESS', shift=True)
+    keymap_item.properties.name = "PAINT_SYSTEM_PT_paint_menu"
+    _items.append((keymap, keymap_item))
 
 
 def unregister():
