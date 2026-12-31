@@ -1,4 +1,4 @@
-"""Stores painted images when the file is saved. Blender itself would lose the strokes."""
+"""Keeps painted images and their thumbnails when a file is saved and opened again."""
 import bpy
 from bpy.app.handlers import persistent
 
@@ -7,18 +7,39 @@ from ..nodes.tree import is_paint_system_tree
 from ..stack import images
 
 
-@persistent
-def _store_images(*_args):
+def _layer_images():
+    """Every image that a layer, a mask or the Base layer uses."""
     owners = [node for tree in bpy.data.node_groups if is_paint_system_tree(tree) for node in tree.nodes]
     owners += [source.node for source in map(find.base, bpy.data.materials) if source is not None]
-    for image in {getattr(owner, "image", None) for owner in owners} - {None}:
+    return {getattr(owner, "image", None) for owner in owners} - {None}
+
+
+@persistent
+def _store_images(*_args):
+    """Blender does not save strokes that are only in memory."""
+    for image in _layer_images():
         if image.is_dirty:
             images.store(image)
 
 
+@persistent
+def _restore_thumbnails_soon(*_args):
+    if not bpy.app.background:
+        bpy.app.timers.register(restore_thumbnails, first_interval=0.0)
+
+
+def restore_thumbnails():
+    """Draw blank thumbnails again. Saving right after a stroke stores one that is not finished yet."""
+    for image in _layer_images():
+        if image.preview is not None and not any(image.preview.icon_pixels):
+            image.asset_generate_preview()
+
+
 def register():
     bpy.app.handlers.save_pre.append(_store_images)
+    bpy.app.handlers.load_post.append(_restore_thumbnails_soon)
 
 
 def unregister():
+    bpy.app.handlers.load_post.remove(_restore_thumbnails_soon)
     bpy.app.handlers.save_pre.remove(_store_images)
