@@ -185,7 +185,7 @@ def test_warning_near_the_image_limit_of_eevee(cube):
     ops.new_image_layer(size='CUSTOM', width=4, height=4)
     for _copy in range(26):
         ops.duplicate_layer()
-    warning = "Merge or bake layers, or it may turn pink"
+    warning = "Near EEVEE's image limit"
     ops.copy_layer()
     ops.paste_linked_layers()
     assert warning not in layers()

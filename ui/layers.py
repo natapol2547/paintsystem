@@ -294,8 +294,8 @@ def _draw_image_limit(layout, tree):
     if len(images) < IMAGE_LIMIT:
         return
     warning = layout.column(align=True)
-    warning.label(text=f"{len(images)} images are close to the limit of EEVEE", icon='ERROR')
-    warning.label(text="Merge or bake layers, or it may turn pink", icon='BLANK1')
+    warning.label(text="Near EEVEE's image limit", icon='ERROR')
+    warning.label(text="Merge or bake some layers", icon='BLANK1')
 
 
 def _draw_blending(layout, context, layer):
