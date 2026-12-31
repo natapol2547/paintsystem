@@ -3,7 +3,8 @@ from ..nodes.channel_output import alpha_socket
 from ..nodes.common import RESULT
 from ..nodes.folder import CONTENTS, PASS_THROUGH
 from ..nodes.plan import GROUP_INPUT, GROUP_OUTPUT, LayerColor, Output, Plan, add_image
-from ..stack.read import blend_mode_as_one, channel_outputs, is_adjustment, is_base, is_folder, layers, mask_of, source_of
+from ..stack.read import (
+    blend_mode_as_one, channel_outputs, is_adjustment, is_base, is_folder, layers, mask_of, source_of)
 from .blend import CLEAR, add_blend, add_clipped, add_fade
 
 COLUMN = 300.0

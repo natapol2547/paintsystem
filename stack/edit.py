@@ -10,7 +10,8 @@ from . import guides, images
 from .active import active_channel, active_layer, select, select_channel
 from .arrange import arrange
 from .read import (
-    channel_outputs, is_base, is_folder, is_linked, layers, linked_node, mask_of, row_of, rows, source_of, with_contents)
+    channel_outputs, is_base, is_folder, is_linked, layers, linked_node, mask_of, row_of, rows, source_of,
+    with_contents)
 
 
 def add_channel(tree, name):
