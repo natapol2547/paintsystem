@@ -46,7 +46,7 @@ def follow(mode, image):
         _canvas = uid
     if mode != _mode:
         _mode = mode
-        _record_whole_file()
+        record_next_step()
 
 
 def _copy_canvas():
@@ -103,13 +103,14 @@ def _get_names_and_eyes(tree):
 
 
 def _shader_values():
-    """What is typed into the nodes of the active material."""
+    """The active material, and what is typed into its nodes."""
     obj = bpy.context.view_layer.objects.active
     material = obj.active_material if obj is not None else None
     if material is None or material.node_tree is None:
         return []
     values = [getattr(socket, "default_value", None) for node in material.node_tree.nodes for socket in node.inputs]
-    return [tuple(value) if isinstance(value, bpy.types.bpy_prop_array) else value for value in values]
+    values = [tuple(value) if isinstance(value, bpy.types.bpy_prop_array) else value for value in values]
+    return [material.name, *values]
 
 
 def _has_lost_strokes(before, after):
@@ -134,7 +135,7 @@ def _on_tree_change(tree):
         return
     tree.change_count += 1
     _names_and_eyes[tree.session_uid] = _get_names_and_eyes(tree)
-    _record_whole_file()
+    record_next_step()
     _stop_waiting()
     if changes.cause == 'PROPERTY' and _skips_changes():
         bpy.app.timers.register(_record_property, first_interval=SETTLED)
@@ -156,8 +157,11 @@ def _skips_changes():
     return SKIPS_CHANGES and bpy.context.mode == 'PAINT_TEXTURE'
 
 
-def _record_whole_file():
-    """Make Texture Paint record more than strokes in the next step, as it does after a data-block was added."""
+def record_next_step():
+    """Make Texture Paint record more than strokes in the next step, as it does after a data-block was added.
+
+    This happens by itself for changes to layers. Operators that change something else call it.
+    """
     if _skips_changes():
         bpy.data.meshes.remove(bpy.data.meshes.new("Paint System Undo"))
 

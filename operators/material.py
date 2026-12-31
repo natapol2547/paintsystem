@@ -2,6 +2,7 @@ from bpy.props import IntProperty
 from bpy.types import Operator
 
 from ..material import find, setup
+from ..paint import undo
 from .common import current_tree, mesh_object
 
 
@@ -51,6 +52,7 @@ class PAINT_SYSTEM_OT_add_surface(Operator):
 
     def execute(self, context):
         setup.add_surface(mesh_object(context))
+        undo.record_next_step()
         return {'FINISHED'}
 
 
@@ -68,6 +70,7 @@ class PAINT_SYSTEM_OT_select_material(Operator):
 
     def execute(self, context):
         mesh_object(context).active_material_index = self.index
+        undo.record_next_step()
         return {'FINISHED'}
 
 
