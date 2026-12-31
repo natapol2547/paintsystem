@@ -21,16 +21,16 @@ class PAINT_SYSTEM_MT_add_layer(Menu):
     def draw(self, context):
         layout = self.layout
         layout.operator_context = 'INVOKE_REGION_WIN'
-        layout.operator("paint_system.new_folder", **icon("type_folder"))
+        layout.operator("paint_system.new_folder", **icon("folder"))
         layout.separator()
-        layout.operator("paint_system.new_image_layer", text="New Image", **icon("type_image"))
+        layout.operator("paint_system.new_image_layer", text="New Image", **icon("image"))
         layout.operator("paint_system.open_image_layer", text="Open Image", **icon("import"))
-        layout.operator("paint_system.new_solid_color_layer", **icon("type_fill"))
-        layout.menu("PAINT_SYSTEM_MT_add_gradient", **icon("type_gradient"))
-        layout.menu("PAINT_SYSTEM_MT_add_texture", **icon("type_texture"))
-        layout.menu("PAINT_SYSTEM_MT_add_adjustment", **icon("type_adjustment"))
+        layout.operator("paint_system.new_solid_color_layer", **icon("fill"))
+        layout.menu("PAINT_SYSTEM_MT_add_gradient", **icon("gradient"))
+        layout.menu("PAINT_SYSTEM_MT_add_texture", **icon("texture"))
+        layout.menu("PAINT_SYSTEM_MT_add_adjustment", **icon("adjustment"))
         layout.separator()
-        layout.operator("paint_system.new_node_group_layer", **icon("type_node_group"))
+        layout.operator("paint_system.new_node_group_layer", **icon("node_group"))
         if clipboard.copied_layers():
             layout.separator()
             layout.operator("paint_system.paste_layers", icon='PASTEDOWN')

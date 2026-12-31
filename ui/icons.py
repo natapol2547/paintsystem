@@ -1,6 +1,6 @@
 """The add-on's own icons, by the name of their file in icons/.
 
-The ones called type_ have a color for each type of layer. They are only for the layer list and the Add Layer menu.
+The ones called type_ have a color for each type of layer. They are only for the layer list.
 """
 from pathlib import Path
 
