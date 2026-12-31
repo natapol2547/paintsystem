@@ -208,11 +208,11 @@ class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
         if channel is None:
             self.layout.popover("PAINT_SYSTEM_PT_channel", text="No Channel")
         else:
+            self.layout.popover(
+                "PAINT_SYSTEM_PT_channel", text=channel.channel_name, **channel_icon(channel.channel_name))
             self.layout.operator(
                 "paint_system.preview_channel", text="", depress=preview.is_on(context.object.active_material),
                 **icon("channel"))
-            self.layout.popover(
-                "PAINT_SYSTEM_PT_channel", text=channel.channel_name, **channel_icon(channel.channel_name))
 
     def draw(self, context):
         layout = self.layout
