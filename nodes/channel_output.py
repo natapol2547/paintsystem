@@ -20,6 +20,8 @@ class PaintSystemChannelOutputNode(PaintSystemNode, Node):
     channel_name: StringProperty(name="Channel", default="Color", update=notify_owner)
     bake_image: PointerProperty(name="Baked Image", type=bpy.types.Image, update=notify_owner)
     bake_uv_map: StringProperty(name="Bake UV Map", update=notify_owner)
+    bake_fingerprint: StringProperty(description="The settings of the layers when they were baked")
+    painted_since_bake: BoolProperty()
     use_bake: BoolProperty(
         name="Use Baked Image", description="Show the baked image instead of the layers, which is faster",
         update=notify_owner)

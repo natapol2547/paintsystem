@@ -56,6 +56,38 @@ def test_bake_keeps_what_is_painted_where(plane):
     assert image.pixels[(48 * 64 + 16) * 4 + 3] == pytest.approx(0.0, abs=0.01)
 
 
+@pytest.mark.parametrize("change", [
+    lambda layer: setattr(layer, "opacity", 0.5),
+    lambda layer: setattr(layer, "mute", True),
+    lambda layer: edit.add_layer(layer.id_data, SOLID, "New"),
+    lambda layer: edit.remove_layer(layer.id_data, layer),
+    lambda layer: setattr(bpy.context.object.active_material, "paint_system_base_color", (0.0, 1.0, 0.0, 1.0)),
+    lambda layer: paint(layer.image),
+    lambda layer: ops.invert_image(),
+], ids=["opacity", "hide", "add", "remove", "base", "paint", "filter"])
+def test_a_bake_is_outdated_after_a_change(plane, change):
+    layer = edit.add_layer(
+        find.paint_system_tree(plane.active_material), IMAGE, "Paint", image=images.new("Paint", 4, 4, color=RED))
+    layer.image.pack()
+    channel = start_bake(plane, 4)
+    bpy.context.view_layer.update()
+    layer.label = "Renamed"
+    channel.use_bake = False
+    assert not bake.outdated.is_outdated(plane.active_material, channel)
+    change(layer)
+    bpy.context.view_layer.update()
+    assert bake.outdated.is_outdated(plane.active_material, channel)
+    start_bake(plane, 4)
+    bpy.context.view_layer.update()
+    assert not bake.outdated.is_outdated(plane.active_material, channel)
+
+
+def paint(image):
+    bpy.ops.ed.undo_push(message="Before")
+    with bpy.context.temp_override(edit_image=image):
+        bpy.ops.image.invert('EXEC_DEFAULT', True, invert_r=True)
+
+
 def test_see_through_base_shows_in_the_bake(plane):
     plane.active_material.paint_system_base_color = (0.0, 1.0, 0.0, 0.5)
     tree = find.paint_system_tree(plane.active_material)

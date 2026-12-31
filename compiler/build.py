@@ -35,6 +35,13 @@ def build_plan(tree):
     return plan
 
 
+def plan_layers(channel):
+    """A plan of only the layers of one channel, also while it shows its baked image."""
+    plan = Plan()
+    _Stack(plan, channel, {}, y=0.0).add(channel.inputs[RESULT], below=None)
+    return plan
+
+
 def _add_channel_sockets(plan, channel):
     name = channel.channel_name
     for in_out in ('OUTPUT', 'INPUT'):

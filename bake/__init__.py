@@ -3,7 +3,11 @@ import bpy
 
 from ..nodes import changes
 from ..stack import images
+from . import outdated
 from .render import render_channel, target
+
+register = outdated.register
+unregister = outdated.unregister
 
 
 def bake_channel(material, channel, size, uv_map):
@@ -17,6 +21,8 @@ def bake_channel(material, channel, size, uv_map):
             images.replace(channel.bake_image, image)
         channel.bake_image = image
         channel.bake_uv_map = uv_map
+        channel.bake_fingerprint = outdated.fingerprint(material, channel)
+        channel.painted_since_bake = False
         channel.use_bake = True
 
 

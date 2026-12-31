@@ -1,5 +1,6 @@
 from bpy.types import Panel, UIList
 
+from ..bake.outdated import is_outdated
 from ..material import find
 from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..nodes.node_group_layer import PaintSystemNodeGroupLayerNode
@@ -272,6 +273,8 @@ def _draw_bake(layout, context, channel):
     row.operator_context = 'INVOKE_REGION_WIN'
     row.operator("paint_system.bake_channel", text="", icon='FILE_REFRESH')
     row.operator("paint_system.remove_bake", text="", **icon("trash"))
+    if is_outdated(context.object.active_material, channel):
+        layout.label(text="The layers changed after this bake", icon='ERROR')
     if channel.is_baked():
         box = layout.box().column()
         image = channel.bake_image

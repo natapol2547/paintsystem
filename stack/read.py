@@ -129,6 +129,11 @@ def with_masks(layers):
     return [node for node in found if node is not None]
 
 
+def image_nodes(layers):
+    """The nodes that hold the images of layers and masks, in folders and behind linked layers too."""
+    return [node for node in map(source_of, with_masks(layers)) if getattr(node, "image", None) is not None]
+
+
 def blend_mode_as_one(layer):
     """The blend mode of a layer that is blended as one. A folder treated that way has no Pass Through."""
     return 'MIX' if layer.blend_mode == PASS_THROUGH else layer.blend_mode

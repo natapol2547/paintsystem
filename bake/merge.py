@@ -9,7 +9,7 @@ from ..nodes.common import BELOW, MASK, RESULT
 from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..stack import edit
 from ..stack.active import active_channel
-from ..stack.read import blend_mode_as_one, is_adjustment, is_base, linked_node, row_of, source_of, with_masks
+from ..stack.read import blend_mode_as_one, image_nodes, is_adjustment, is_base, linked_node, row_of
 from .render import render_channel, target
 
 DEFAULT_SIZE = (2048, 2048)
@@ -67,7 +67,7 @@ def convert(material, layer, size, uv_map):
 
 def uv_map_of(merged):
     """The UV map of the lowest layer that names one, or an empty string."""
-    return next((node.uv_map for node in reversed(_image_nodes(merged)) if node.uv_map), "")
+    return next((node.uv_map for node in reversed(image_nodes(merged)) if node.uv_map), "")
 
 
 def _render(material, merged, size, uv_map, only_content=False):
@@ -122,12 +122,7 @@ def _has_clipped_layers(layer):
     return any(link.to_socket.name == BELOW and link.to_node.clip for link in layer.outputs[RESULT].links)
 
 
-def _image_nodes(merged):
-    """Layers and masks with an image, in folders too."""
-    return [node for node in map(source_of, with_masks(merged)) if getattr(node, "image", None) is not None]
-
-
 def size_of(merged):
     """The size of the largest image."""
-    sizes = [tuple(node.image.size) for node in _image_nodes(merged)]
+    sizes = [tuple(node.image.size) for node in image_nodes(merged)]
     return max((size for size in sizes if all(size)), key=lambda size: size[0] * size[1], default=DEFAULT_SIZE)
