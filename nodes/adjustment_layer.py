@@ -37,6 +37,9 @@ class PaintSystemAdjustmentLayerNode(LayerNode, Node):
     contrast: FloatProperty(name="Contrast", soft_min=-1.0, soft_max=1.0, update=notify_owner)
     gamma: FloatProperty(name="Gamma", min=0.001, max=10.0, default=1.0, update=notify_owner)
 
+    def is_adjustment(self):
+        return True
+
     def draw_content(self, context, layout):
         column = layout.column(align=True)
         column.prop(self, "adjustment", text="")
@@ -44,7 +47,6 @@ class PaintSystemAdjustmentLayerNode(LayerNode, Node):
             column.prop(self, name)
 
     def add_adjustment(self, plan, key, color, location):
-        """Add the nodes that change `color`. Returns the output with the new color."""
         idname, inputs = SHADER_NODES[self.adjustment]
         values = {socket: getattr(self, name) for name, socket in inputs.items()}
         node = plan.add_node(

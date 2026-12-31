@@ -50,12 +50,24 @@ class LayerNode(PaintSystemNode):
         column.prop(self, "opacity")
         layout.prop(self, "clip", text="Clip")
 
+    def is_adjustment(self):
+        """Whether the layer changes the color below it instead of having its own."""
+        return False
+
     def draw_content(self, context, layout):
         """Draw the settings that only this layer type has."""
+
+    def draw_settings(self, context, layout):
+        """Draw them in the sidebar, which has room for more than the node."""
+        self.draw_content(context, layout)
 
     def add_shader_nodes(self, plan, key, location):
         """Add this layer's own nodes to the plan, named under `key`.
 
         Returns their color and alpha outputs, or None if there is nothing to show.
         """
+        raise NotImplementedError
+
+    def add_adjustment(self, plan, key, color, location):
+        """The same for an adjustment, which changes `color`. Returns the output with the new color."""
         raise NotImplementedError

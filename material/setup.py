@@ -77,6 +77,8 @@ def make_single_user(material):
             for name in ("image", "bake_image"):
                 if getattr(node, name, None) is not None:
                     setattr(node, name, images.duplicate(getattr(node, name)))
+            if getattr(node, "node_group", None) is not None:
+                node.node_group = node.node_group.copy()
         changes.notify(tree)
 
     links = material.node_tree.links

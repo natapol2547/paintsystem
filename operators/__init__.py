@@ -1,11 +1,11 @@
 """Buttons and menu entries. Each one checks the context and calls one function elsewhere."""
 import bpy
 
-from . import bake, channels, layers, masks, material, merge, paint
+from . import bake, channels, layers, masks, material, merge, node_group_layers, paint
 
 classes = (
-    layers.classes + masks.classes + channels.classes + material.classes + paint.classes + bake.classes
-    + merge.classes)
+    layers.classes + node_group_layers.classes + masks.classes + channels.classes + material.classes
+    + paint.classes + bake.classes + merge.classes)
 
 
 def register():

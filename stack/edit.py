@@ -4,7 +4,7 @@ from ..nodes.base import PaintSystemBaseNode
 from ..nodes.channel_output import PaintSystemChannelOutputNode
 from ..nodes.common import BELOW, MASK, RESULT
 from ..nodes.folder import CONTENTS, PaintSystemFolderNode
-from . import images
+from . import guides, images
 from .active import active_channel, active_layer, select, select_channel
 from .arrange import arrange
 from .read import channel_outputs, is_base, is_folder, layers, linked_node, mask_of, row_of, rows, with_contents
@@ -77,7 +77,7 @@ def remove_layer(tree, layer):
 
 
 def duplicate_layer(tree, layer):
-    """Put a copy of a layer above it. Images are copied too, so painting one does not change the other."""
+    """Put a copy of a layer above it. Its image or node group is copied too, so the two can differ."""
     with changes.grouped():
         slot = row_of(active_channel(tree), layer).slot
         copy = _copy(tree, layer)
@@ -199,10 +199,12 @@ def _take_out(tree, layer):
 
 
 def _delete(tree, layers_to_delete):
-    """Delete layer nodes, and masks that nothing else uses."""
+    """Delete layer nodes, with the masks and gradient guides that nothing else uses."""
     for layer in layers_to_delete:
         mask = mask_of(layer)
+        guide = getattr(layer, "object", None)
         tree.nodes.remove(layer)
+        guides.remove_unused(guide)
         if mask is not None and not mask.outputs[MASK].is_linked:
             tree.nodes.remove(mask)
 
@@ -223,6 +225,8 @@ def _copy(tree, node):
         value = getattr(node, prop.identifier)
         if prop.identifier == "image" and value is not None:
             value = images.duplicate(value)
+        elif prop.identifier == "node_group" and value is not None:
+            value = value.copy()
         setattr(copy, prop.identifier, value)
     mask = mask_of(node)
     if mask is not None:

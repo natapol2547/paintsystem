@@ -1,10 +1,9 @@
 """Reads the layer stack from the links of a tree."""
 from typing import Any, NamedTuple
 
-from ..nodes.adjustment_layer import PaintSystemAdjustmentLayerNode
 from ..nodes.base import PaintSystemBaseNode
 from ..nodes.channel_output import PaintSystemChannelOutputNode
-from ..nodes.common import BELOW, MASK, RESULT
+from ..nodes.common import BELOW, MASK, RESULT, LayerNode
 from ..nodes.folder import CONTENTS, PASS_THROUGH, PaintSystemFolderNode
 
 
@@ -118,7 +117,7 @@ def is_folder(node):
 
 
 def is_adjustment(node):
-    return node.bl_idname == PaintSystemAdjustmentLayerNode.bl_idname
+    return isinstance(node, LayerNode) and node.is_adjustment()
 
 
 def is_base(node):

@@ -5,10 +5,12 @@ from bpy.props import EnumProperty, IntProperty, StringProperty
 from bpy.types import Operator
 from bpy_extras.io_utils import ImportHelper
 
+from ..compiler import presets
 from ..material.uv import ensure_uv_map
 from ..nodes.adjustment_layer import ADJUSTMENTS, PaintSystemAdjustmentLayerNode
 from ..nodes.folder import PaintSystemFolderNode
 from ..nodes.image_layer import PaintSystemImageLayerNode
+from ..nodes.node_group_layer import PaintSystemNodeGroupLayerNode
 from ..nodes.solid_color_layer import PaintSystemSolidColorLayerNode
 from ..stack import edit, images
 from ..stack.read import is_data, is_folder, rows
@@ -111,15 +113,19 @@ class PAINT_SYSTEM_OT_new_adjustment_layer(AddsLayer, Operator):
     bl_idname = "paint_system.new_adjustment_layer"
     bl_label = "Adjustment"
 
-    adjustment: EnumProperty(name="Adjustment", items=ADJUSTMENTS)
+    adjustment: EnumProperty(name="Adjustment", items=ADJUSTMENTS + presets.ADJUSTMENTS)
 
     def execute(self, context):
         tree = self.tree(context)
         if tree is None:
             return {'CANCELLED'}
-        name = next(name for idname, name, _description in ADJUSTMENTS if idname == self.adjustment)
-        edit.add_layer(
-            tree, PaintSystemAdjustmentLayerNode.bl_idname, next_name(tree, name), adjustment=self.adjustment)
+        names = {identifier: name for identifier, name, _description in ADJUSTMENTS + presets.ADJUSTMENTS}
+        name = next_name(tree, names[self.adjustment])
+        if self.adjustment in {identifier for identifier, _name, _description in presets.ADJUSTMENTS}:
+            edit.add_layer(
+                tree, PaintSystemNodeGroupLayerNode.bl_idname, name, node_group=presets.adjustment(self.adjustment))
+        else:
+            edit.add_layer(tree, PaintSystemAdjustmentLayerNode.bl_idname, name, adjustment=self.adjustment)
         return {'FINISHED'}
 
 
