@@ -2,7 +2,8 @@
 
 Undo has two kinds of steps there: a stroke, and a change to the file. Going back over a change throws
 away the strokes made just before it, unless they were saved. Before 5.1, Texture Paint does not even
-record changes, so moving a layer or its opacity could not be undone in that mode.
+record changes, so moving a layer or its opacity could not be undone in that mode. Operators still get
+a step there, but properties changed in the interface get none.
 """
 from typing import NamedTuple
 
@@ -15,6 +16,7 @@ from ..nodes.tree import is_paint_system_tree
 
 LOSES_STROKES = bpy.app.version < (5, 3, 0)
 SKIPS_CHANGES = bpy.app.version < (5, 1, 0)
+SETTLED = 0.2  # seconds without another change, so that dragging a slider makes one step
 
 
 class _ImageState(NamedTuple):
@@ -59,6 +61,8 @@ def _copy_canvas():
 @persistent
 def _before(*_args):
     global _file
+    if _stop_waiting():
+        _record_property()
     _copy_canvas()
     _file = _file_state()
     _images.clear()
@@ -102,15 +106,40 @@ def _restore(image, pixels):
 
 
 def _on_tree_change(tree):
-    if not changes.is_late:
-        tree.change_count += 1
-        _record_whole_file()
+    if changes.cause == 'LATE':
+        return
+    tree.change_count += 1
+    _record_whole_file()
+    _stop_waiting()
+    if changes.cause == 'PROPERTY' and _skips_changes():
+        bpy.app.timers.register(_record_property, first_interval=SETTLED)
+
+
+def _skips_changes():
+    return SKIPS_CHANGES and bpy.context.mode == 'PAINT_TEXTURE'
 
 
 def _record_whole_file():
     """Make Texture Paint record more than strokes in the next step, as it does after a data-block was added."""
-    if SKIPS_CHANGES and bpy.context.mode == 'PAINT_TEXTURE':
+    if _skips_changes():
         bpy.data.meshes.remove(bpy.data.meshes.new("Paint System Undo"))
+
+
+def _record_property():
+    """Add the undo step for a property. If a stroke has begun, its own step records the property too."""
+    windows = bpy.context.window_manager.windows
+    if any(operator.bl_idname == 'PAINT_OT_image_paint' for window in windows for operator in window.modal_operators):
+        return
+    with bpy.context.temp_override(window=windows[0]):
+        bpy.ops.ed.undo_push(message="Change Layer")
+
+
+def _stop_waiting():
+    """Forget the step that a property is waiting for. Returns whether there was one."""
+    is_waiting = bpy.app.timers.is_registered(_record_property)
+    if is_waiting:
+        bpy.app.timers.unregister(_record_property)
+    return is_waiting
 
 
 @persistent
@@ -118,6 +147,7 @@ def _forget(*_args):
     global _mode, _canvas
     _mode = _canvas = None
     _pixels.clear()
+    _stop_waiting()
 
 
 _handlers = (

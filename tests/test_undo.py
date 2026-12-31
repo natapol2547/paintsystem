@@ -6,6 +6,7 @@ import pytest
 
 from paint_system.material import find
 from paint_system.nodes import changes
+from paint_system.paint import undo
 from paint_system.stack.active import active_channel, active_layer
 from paint_system.stack.read import is_base, rows
 
@@ -20,7 +21,7 @@ def tree():
 
 def state():
     """The mode, the layers and what is painted on them."""
-    changes.flush_late()  # Blender's timers do not run in tests
+    run_timers()
     bpy.context.view_layer.update()
     channel = active_channel(tree())
     return bpy.context.mode, active_layer(tree()).name, channel.is_baked(), [
@@ -38,14 +39,29 @@ def stroke(channel="r"):
         bpy.ops.image.invert(*UNDO, **{f"invert_{channel}": True})
 
 
+def finish_property():
+    """Blender records a property after its update, except while painting in versions that skip it."""
+    if undo.SKIPS_CHANGES and bpy.context.mode == 'PAINT_TEXTURE':
+        assert bpy.app.timers.is_registered(undo._record_property)
+    else:
+        bpy.ops.ed.undo_push(message="Property")
+
+
+def run_timers():
+    """Blender's timers do not run in tests."""
+    changes.flush_late()
+    if undo._stop_waiting():
+        undo._record_property()
+
+
 def set_opacity(value):
     active_layer(tree()).opacity = value
-    bpy.ops.ed.undo_push(message="Opacity")
+    finish_property()
 
 
 def select(layer):
     tree().active_layer_index = tree().nodes.find(layer.name)
-    bpy.ops.ed.undo_push(message="Select")
+    finish_property()
 
 
 @pytest.fixture
@@ -110,7 +126,7 @@ def test_random_edits(painting, seed):
         elif kind == "bake":
             ops.bake_channel(*UNDO, **SIZE)
             active_channel(tree()).use_bake = False
-            bpy.ops.ed.undo_push(message="Use Baked Image")
+            finish_property()
             state()
         elif kind == "mode":
             ops.toggle_paint_mode(*UNDO)
@@ -142,3 +158,20 @@ def test_random_edits(painting, seed):
         position += direction
         now = state()
         assert states[position] is None or now == states[position]
+
+
+def test_undo_right_after_a_property(painting):
+    """Ctrl+Z before the step for the property was added takes back the property, not the stroke."""
+    stroke()
+    before = state()
+    set_opacity(0.3)
+    set_opacity(0.6)
+    if not undo.SKIPS_CHANGES:
+        bpy.ops.ed.undo()
+    bpy.ops.ed.undo()
+    assert state() == before
+    if not undo.SKIPS_CHANGES:
+        bpy.ops.ed.redo()
+    bpy.ops.ed.redo()
+    assert active_layer(tree()).opacity == pytest.approx(0.6)
+    assert state()[3][0][3] == before[3][0][3]

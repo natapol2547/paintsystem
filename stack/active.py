@@ -46,7 +46,8 @@ def _get_index(tree):
 
 def _set_index(tree, index):
     if 0 <= index < len(tree.nodes):
-        select(tree, tree.nodes[index])
+        with changes.caused_by('PROPERTY'):
+            select(tree, tree.nodes[index])
 
 
 def register():

@@ -7,7 +7,9 @@ _listeners = []
 _waiting = set()
 _pause_depth = 0
 
-is_late = False  # True while telling about changes that came after their undo step was recorded
+# Why listeners are being told: None for an operator, 'PROPERTY' for something changed in the interface,
+# and 'LATE' for a change that came after its undo step was recorded.
+cause = None
 
 
 def subscribe(listener):
@@ -30,7 +32,8 @@ def notify(tree):
 
 def notify_owner(owner, _context):
     """Property update callback for anything stored in a Paint System tree."""
-    notify(owner.id_data)
+    with caused_by('PROPERTY'):
+        notify(owner.id_data)
 
 
 def notify_soon(tree):
@@ -45,12 +48,8 @@ def notify_soon(tree):
 
 
 def flush_late():
-    global is_late
-    is_late = True
-    try:
+    with caused_by('LATE'):
         flush()
-    finally:
-        is_late = False
 
 
 def flush():
@@ -61,6 +60,16 @@ def flush():
     _waiting.clear()
     for tree in trees:
         notify(tree)
+
+
+@contextmanager
+def caused_by(new_cause):
+    global cause
+    previous, cause = cause, new_cause
+    try:
+        yield
+    finally:
+        cause = previous
 
 
 @contextmanager
