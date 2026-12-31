@@ -166,7 +166,7 @@ class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
             layout.label(text="Add a channel to paint on", icon='INFO')
             return
         if channel.bake_image is not None:
-            _draw_bake(layout, channel)
+            _draw_bake(layout, context, channel)
         if channel.is_baked():
             return
         layer = active_layer(tree)
@@ -208,10 +208,11 @@ def _draw_start(layout, context):
     more.menu("PAINT_SYSTEM_MT_add_layer", text="", icon='DOWNARROW_HLT')
 
 
-def _draw_bake(layout, channel):
+def _draw_bake(layout, context, channel):
     """The switch between the baked image and the layers."""
     row = layout.row(align=True)
-    row.scale_x = row.scale_y = BUTTON
+    row.scale_x = BUTTON if _is_wide(context) else 1.0
+    row.scale_y = BUTTON
     row.prop(channel, "use_bake", toggle=True, icon='TEXTURE_DATA')
     row.operator_context = 'INVOKE_REGION_WIN'
     row.operator("paint_system.bake_channel", text="", icon='FILE_REFRESH')
