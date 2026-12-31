@@ -4,7 +4,7 @@ from ..material.uv import ensure_uv_map
 from ..nodes.common import RESULT
 from ..stack import clipboard, edit
 from ..stack.read import is_base, layers, with_masks
-from .common import AddsLayer, current_channel, current_layer, mesh_object
+from .common import AddsLayer, current_channel, current_layer, current_tree, mesh_object
 
 
 class PAINT_SYSTEM_OT_copy_layer(Operator):
@@ -62,6 +62,27 @@ class PAINT_SYSTEM_OT_paste_layers(AddsLayer, Operator):
         return {'FINISHED'}
 
 
+class PAINT_SYSTEM_OT_paste_linked_layers(AddsLayer, Operator):
+    """Show the copied layers here too. Painting on one changes both, but blending, opacity and masks can differ"""
+    bl_idname = "paint_system.paste_linked_layers"
+    bl_label = "Paste Linked"
+
+    @classmethod
+    def poll(cls, context):
+        copied = clipboard.copied_layers()
+        if not copied:
+            cls.poll_message_set("Copy a layer first")
+            return False
+        if copied[0].id_data != current_tree(context):
+            cls.poll_message_set("Linked layers have to be in the same material")
+            return False
+        return super().poll(context)
+
+    def execute(self, context):
+        edit.paste_layers(current_tree(context), clipboard.copied_layers(), linked=True)
+        return {'FINISHED'}
+
+
 def _layers_of(channel):
     return [layer for layer in layers(channel.inputs[RESULT]) if not is_base(layer)] if channel is not None else []
 
@@ -73,4 +94,9 @@ def _use_uv_maps_of(obj, pasted):
             node.uv_map = ensure_uv_map(obj)
 
 
-classes = (PAINT_SYSTEM_OT_copy_layer, PAINT_SYSTEM_OT_copy_all_layers, PAINT_SYSTEM_OT_paste_layers)
+classes = (
+    PAINT_SYSTEM_OT_copy_layer,
+    PAINT_SYSTEM_OT_copy_all_layers,
+    PAINT_SYSTEM_OT_paste_layers,
+    PAINT_SYSTEM_OT_paste_linked_layers,
+)

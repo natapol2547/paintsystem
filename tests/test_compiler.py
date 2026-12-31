@@ -101,6 +101,14 @@ def test_blend_mode(tree, render):
     assert render() == (0.25, 0.25, 0.25)
 
 
+def test_a_linked_layer_shows_its_source_with_its_own_blending(tree, render):
+    source, linked = stack(tree, solid(GRAY), ("PaintSystemLinkedLayerNode", {"blend_mode": 'MULTIPLY'}))
+    tree.links.new(source.outputs["Layer"], linked.inputs["Layer"])
+    assert render() == (0.25, 0.25, 0.25)
+    source.opacity = 0.0
+    assert render() == GRAY[:3]
+
+
 def test_blend_mode_over_nothing_keeps_the_layer_color(tree, render):
     stack(tree, solid((0.0, 0.0, 0.0, 0.0)), solid(GRAY, blend_mode='MULTIPLY'))
     assert render() == GRAY[:3]

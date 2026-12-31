@@ -7,7 +7,7 @@ from ..nodes.solid_color_layer import PaintSystemSolidColorLayerNode
 from ..operators.common import current_tree, mesh_object
 from ..paint.canvas import canvas_of
 from ..stack.active import active_channel, active_layer
-from ..stack.read import is_adjustment, is_base, is_folder, mask_of, rows, visible_rows
+from ..stack.read import is_adjustment, is_base, is_folder, is_linked, mask_of, rows, source_of, visible_rows
 from .icons import icon
 from .main import SidebarPanel, width_in_units
 from .menus import channel_icon
@@ -85,13 +85,16 @@ def _draw_state(line, context, tree, row):
     layer = row.layer
     mask = mask_of(layer)
     lock = is_base(layer) or layer.lock
-    width = (mask is not None) + lock
+    linked = is_linked(layer)
+    width = linked + (mask is not None) + lock
     show_opacity = _has_room_for_opacity(context, row, width)
     width += OPACITY * show_opacity
     if not width:
         return
     state = line.row(align=True)
     state.ui_units_x = width
+    if linked:
+        state.label(icon='LINKED')
     if mask is not None:
         button = state.operator(
             "paint_system.paint_target", text="", emboss=tree.nodes.active == mask,
@@ -116,7 +119,10 @@ def _has_room_for_opacity(context, row, icons):
 
 
 def _draw_type_icon(row, layer):
-    if is_folder(layer):
+    layer = source_of(layer)
+    if layer is None:
+        row.label(icon='UNLINKED')
+    elif is_folder(layer):
         row.prop(
             layer, "expanded", text="", icon_only=True, emboss=False,
             **icon("type_folder_open" if layer.expanded else "type_folder"))
@@ -294,8 +300,9 @@ def _draw_blending(layout, context, layer):
     toggles = buttons.row(align=True)
     toggles.enabled = not layer.lock
     toggles.prop(layer, "clip", text="", **icon("clip"))
-    if layer.bl_idname == PaintSystemImageLayerNode.bl_idname:
-        toggles.prop(layer, "lock_alpha", text="", **icon("alpha_lock"))
+    source = source_of(layer)
+    if source is not None and source.bl_idname == PaintSystemImageLayerNode.bl_idname:
+        toggles.prop(source, "lock_alpha", text="", **icon("alpha_lock"))
     buttons.prop(layer, "lock", text="", **icon("lock"))
     opacity = column.row()
     opacity.enabled = not layer.lock
@@ -325,13 +332,16 @@ def _draw_settings(layout, context, tree, layer):
         return
     settings = body.column()
     settings.enabled = not layer.lock
-    if layer.bl_idname == PaintSystemImageLayerNode.bl_idname:
+    source = source_of(layer)
+    if source is None:
+        settings.box().label(text="Linked to a layer that is gone", icon='ERROR')
+    elif source.bl_idname == PaintSystemImageLayerNode.bl_idname:
         header, image = settings.panel("paint_system_image", default_closed=True)
         header.label(text="Image", **icon("image"))
         if image is not None:
-            _draw_image(image, context, layer)
-    elif not is_folder(layer):
-        layer.draw_settings(context, settings.box())
+            _draw_image(image, context, source)
+    elif not is_folder(source):
+        source.draw_settings(context, settings.box())
     _draw_mask(settings, context, tree, layer)
 
 

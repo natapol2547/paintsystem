@@ -82,6 +82,8 @@ def test_layers_are_listed_in_order(cube, width):
 
 def test_every_kind_of_layer(cube):
     ops.new_image_layer(size='CUSTOM', width=8, height=8)
+    ops.copy_layer()
+    ops.paste_linked_layers()
     ops.new_adjustment_layer(adjustment='GAMMA')
     ops.new_adjustment_layer(adjustment='CURVES')
     ops.new_gradient_layer(gradient='LINEAR')

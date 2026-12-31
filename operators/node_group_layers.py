@@ -6,6 +6,7 @@ from ..compiler import presets
 from ..material.uv import ensure_uv_map
 from ..nodes.node_group_layer import PaintSystemNodeGroupLayerNode
 from ..stack import edit, guides
+from ..stack.read import source_of
 from .common import AddsLayer, current_layer, mesh_object
 from .layers import next_name
 
@@ -83,10 +84,10 @@ class PAINT_SYSTEM_OT_select_guide(Operator):
 
     @classmethod
     def poll(cls, context):
-        return getattr(current_layer(context), "object", None) is not None
+        return _guide_of(current_layer(context)) is not None
 
     def execute(self, context):
-        guide = current_layer(context).object
+        guide = _guide_of(current_layer(context))
         guides.show(guide, context.object)
         if context.mode != 'OBJECT':
             bpy.ops.object.mode_set(mode='OBJECT')
@@ -95,6 +96,10 @@ class PAINT_SYSTEM_OT_select_guide(Operator):
         for obj in context.view_layer.objects:
             obj.select_set(obj == guide)
         return {'FINISHED'}
+
+
+def _guide_of(layer):
+    return getattr(source_of(layer), "object", None) if layer is not None else None
 
 
 classes = (

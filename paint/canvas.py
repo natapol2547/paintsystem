@@ -7,7 +7,7 @@ from bpy.app.handlers import persistent
 from ..material import find
 from ..nodes import changes
 from ..stack.active import active_channel, active_layer
-from ..stack.read import is_base
+from ..stack.read import is_base, source_of
 from . import undo
 
 
@@ -27,9 +27,9 @@ def canvas_of(material):
     if is_base(layer):
         source = find.base(material, channel.channel_name)
         return Canvas(getattr(source.node, "image", None) if source is not None else None)
-    if layer.lock:
+    node = source_of(tree.nodes.active)  # of the layer, or its mask
+    if layer.lock or getattr(node, "lock", False):
         return Canvas()
-    node = tree.nodes.active  # the layer or its mask
     return Canvas(
         getattr(node, "image", None), getattr(node, "uv_map", ""), getattr(node, "lock_alpha", False))
 

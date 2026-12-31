@@ -3,8 +3,9 @@ from typing import Any, NamedTuple
 
 from ..nodes.base import PaintSystemBaseNode
 from ..nodes.channel_output import PaintSystemChannelOutputNode
-from ..nodes.common import BELOW, MASK, RESULT, LayerNode
+from ..nodes.common import BELOW, LAYER, MASK, RESULT, LayerNode
 from ..nodes.folder import CONTENTS, PASS_THROUGH, PaintSystemFolderNode
+from ..nodes.linked_layer import PaintSystemLinkedLayerNode
 
 
 class Row(NamedTuple):
@@ -98,6 +99,21 @@ def mask_of(layer):
     return linked_node(socket) if socket is not None else None
 
 
+def source_of(layer):
+    """The layer that holds the paint or settings: the layer itself, or the one a linked layer shows, if any."""
+    if layer.bl_idname != PaintSystemLinkedLayerNode.bl_idname:
+        return layer
+    source = linked_node(layer.inputs[LAYER])
+    return source if source is not None and getattr(source, "can_be_linked", False) else None
+
+
+def is_linked(layer):
+    """Whether more than one layer in the stack shows the same paint or settings."""
+    source = source_of(layer)
+    output = source.outputs.get(LAYER) if source is not None else None
+    return output is not None and len(output.links) + source.outputs[RESULT].is_linked > 1
+
+
 def with_contents(layer):
     """A layer and, if it is a folder, everything in it."""
     found = [layer]
@@ -123,7 +139,8 @@ def is_folder(node):
 
 
 def is_adjustment(node):
-    return isinstance(node, LayerNode) and node.is_adjustment()
+    source = source_of(node)
+    return isinstance(source, LayerNode) and source.is_adjustment()
 
 
 def is_base(node):

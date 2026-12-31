@@ -8,6 +8,7 @@ from .tree import TREE_IDNAME
 BELOW = "Below"
 MASK = "Mask"
 RESULT = "Result"
+LAYER = "Layer"  # a layer alone, before it is blended onto what is below
 
 
 def blend_modes():
@@ -38,10 +39,14 @@ class LayerNode(PaintSystemNode):
     lock: BoolProperty(
         name="Lock Layer", description="Protect the layer from painting and changes", update=notify_owner)
 
+    can_be_linked = True
+
     def init(self, context):
         self.inputs.new(PaintSystemLayerSocket.bl_idname, BELOW)
         self.inputs.new(PaintSystemMaskSocket.bl_idname, MASK)
         self.outputs.new(PaintSystemLayerSocket.bl_idname, RESULT)
+        if self.can_be_linked:
+            self.outputs.new(PaintSystemLayerSocket.bl_idname, LAYER)
 
     def draw_buttons(self, context, layout):
         self.draw_content(context, layout)

@@ -3,7 +3,7 @@ from ..nodes.channel_output import alpha_socket
 from ..nodes.common import RESULT
 from ..nodes.folder import CONTENTS, PASS_THROUGH
 from ..nodes.plan import GROUP_INPUT, GROUP_OUTPUT, LayerColor, Output, Plan, add_image
-from ..stack.read import blend_mode_as_one, channel_outputs, is_adjustment, is_base, is_folder, layers, mask_of
+from ..stack.read import blend_mode_as_one, channel_outputs, is_adjustment, is_base, is_folder, layers, mask_of, source_of
 from .blend import CLEAR, add_blend, add_clipped, add_fade
 
 COLUMN = 300.0
@@ -19,10 +19,11 @@ def build_plan(tree):
     plan = Plan()
     plan.add_node(GROUP_INPUT, "NodeGroupInput", location=(-300.0, 0.0))
     results = {}
+    shown = {}
     width = 0.0
     for index, channel in enumerate(channel_outputs(tree)):
         _add_channel_sockets(plan, channel)
-        stack = _Stack(plan, channel, y=index * ROW)
+        stack = _Stack(plan, channel, shown, y=index * ROW)
         if channel.is_baked():
             color, alpha = stack.add_bake()
         else:
@@ -49,9 +50,10 @@ def _add_channel_sockets(plan, channel):
 class _Stack:
     """Adds the layers of one channel to a plan, from left to right."""
 
-    def __init__(self, plan, channel, y):
+    def __init__(self, plan, channel, shown, y):
         self.plan = plan
         self.channel = channel
+        self.shown = shown  # what each layer shows by name, for the layers linked to it
         self.x = 0.0
         self.y = y
         self.used = set()
@@ -122,10 +124,10 @@ class _Stack:
         elif is_adjustment(layer):
             if below is None:
                 return None
-            color = layer.add_adjustment(self.plan, self._key(layer), below.color, self._place())
+            color = source_of(layer).add_adjustment(self.plan, self._key(layer), below.color, self._place())
             content = LayerColor(color, 1.0)
         else:
-            content = layer.add_shader_nodes(self.plan, self._key(layer), self._place())
+            content = self._paint(source_of(layer))
         mask = self._mask(layer)
         if content is None or mask is None:
             return content
@@ -133,6 +135,14 @@ class _Stack:
             f"{self._key(layer)}/masked", "ShaderNodeMath", properties={"operation": 'MULTIPLY'},
             inputs={"Value": content.alpha, "Value_001": mask}, location=self._place())
         return LayerColor(content.color, Output(masked, "Value"))
+
+    def _paint(self, source):
+        """What a layer shows on its own. Linked layers use the same shader nodes, so they add no image texture."""
+        if source is None:
+            return None
+        if source.name not in self.shown:
+            self.shown[source.name] = source.add_shader_nodes(self.plan, self._key(source), self._place())
+        return self.shown[source.name]
 
     def _mask(self, layer):
         mask = mask_of(layer)

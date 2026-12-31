@@ -14,6 +14,8 @@ class PaintSystemFolderNode(LayerNode, Node):
     bl_idname = "PaintSystemFolderNode"
     bl_label = "Folder"
 
+    can_be_linked = False
+
     blend_mode: EnumProperty(
         name="Blend Mode", default=PASS_THROUGH, update=notify_owner,
         items=[

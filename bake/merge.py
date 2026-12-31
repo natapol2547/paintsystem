@@ -9,7 +9,7 @@ from ..nodes.common import BELOW, RESULT
 from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..stack import edit
 from ..stack.active import active_channel
-from ..stack.read import blend_mode_as_one, is_adjustment, is_base, linked_node, row_of, with_masks
+from ..stack.read import blend_mode_as_one, is_adjustment, is_base, linked_node, row_of, source_of, with_masks
 from .render import render_channel, target
 
 DEFAULT_SIZE = (2048, 2048)
@@ -104,7 +104,7 @@ def _has_clipped_layers(layer):
 
 def _image_nodes(merged):
     """Layers and masks with an image, in folders too."""
-    return [node for node in with_masks(merged) if getattr(node, "image", None) is not None]
+    return [node for node in map(source_of, with_masks(merged)) if getattr(node, "image", None) is not None]
 
 
 def _size(merged):

@@ -2,12 +2,15 @@
 from ..nodes import changes
 from ..nodes.base import PaintSystemBaseNode
 from ..nodes.channel_output import PaintSystemChannelOutputNode
-from ..nodes.common import BELOW, MASK, RESULT
+from ..nodes.common import BELOW, LAYER, MASK, RESULT
 from ..nodes.folder import CONTENTS, PaintSystemFolderNode
+from ..nodes.linked_layer import PaintSystemLinkedLayerNode
+from ..nodes.sockets import PaintSystemLayerSocket
 from . import guides, images
 from .active import active_channel, active_layer, select, select_channel
 from .arrange import arrange
-from .read import channel_outputs, is_base, is_folder, layers, linked_node, mask_of, row_of, rows, with_contents
+from .read import (
+    channel_outputs, is_base, is_folder, is_linked, layers, linked_node, mask_of, row_of, rows, source_of, with_contents)
 
 
 def add_channel(tree, name):
@@ -81,16 +84,30 @@ def duplicate_layer(tree, layer):
     return copy
 
 
-def paste_layers(tree, copied):
-    """Put copies of layers, given top first, where a new layer would go. They can come from another tree."""
+def paste_layers(tree, copied, linked=False):
+    """Put copies of layers, given top first, where a new layer would go.
+
+    Layers can come from another tree, except linked ones.
+    """
     with changes.grouped():
+        copies = [_copy(tree, layer, linked) for layer in copied]
         slot = _slot_for_new(tree, copied)
-        copies = [_copy(tree, layer) for layer in copied]
         for copy in reversed(copies):
             _insert(tree, copy, slot)
         arrange(tree)
         select(tree, copies[0])
     return copies
+
+
+def unlink_layer(tree, layer):
+    """Give a layer its own copy of what it shares with others."""
+    with changes.grouped():
+        copy = _copy(tree, layer)
+        _swap(tree, layer, copy)
+        _delete(tree, [layer])
+        arrange(tree)
+        select(tree, copy)
+    return copy
 
 
 def group_layer(tree, layer, name="Folder"):
@@ -147,10 +164,14 @@ def move_target(tree, layer, direction):
 
 
 def move_layer(tree, layer, direction):
-    slot = move_target(tree, layer, direction)
-    if slot is None:
+    if move_target(tree, layer, direction) is None:
         return
     with changes.grouped():
+        if is_linked(layer):
+            name = layer.name
+            _source_beside_stack(tree, layer)
+            layer = tree.nodes[name]
+        slot = move_target(tree, layer, direction)
         _take_out(tree, layer)
         _insert(tree, layer, slot)
         arrange(tree)
@@ -214,15 +235,71 @@ def _take_out(tree, layer):
         tree.links.remove(link)
 
 
-def _delete(tree, layers_to_delete):
-    """Delete layer nodes, with the masks and gradient guides that nothing else uses."""
-    for layer in layers_to_delete:
+def _swap(tree, old, new):
+    """Give a layer's place in the stack to another one."""
+    for link in list(old.outputs[RESULT].links):
+        tree.links.new(new.outputs[RESULT], link.to_socket)
+    for link in list(old.inputs[BELOW].links):
+        tree.links.new(link.from_socket, new.inputs[BELOW])
+        tree.links.remove(link)
+
+
+def _source_beside_stack(tree, layer):
+    """The node that holds what a layer shows. If that is a layer in the stack, a linked layer takes its place.
+
+    A linked layer below its source would make a loop, and Blender ignores links in a loop.
+    """
+    source = source_of(layer)
+    if source is None or not source.outputs[RESULT].is_linked:
+        return source
+    linked = _new_link(tree, source)
+    _copy_settings(source, linked)
+    for link in list(source.inputs[MASK].links):
+        tree.links.new(link.from_socket, linked.inputs[MASK])
+        tree.links.remove(link)
+    _swap(tree, source, linked)
+    name = source.name
+    source.name = f"{name} Source"
+    linked.name = name
+    if tree.nodes.active == source:
+        select(tree, linked)
+    return source
+
+
+def _new_link(tree, source):
+    linked = tree.nodes.new(PaintSystemLinkedLayerNode.bl_idname)
+    # Layers saved before there were linked ones do not have the output for them.
+    output = source.outputs.get(LAYER) or source.outputs.new(PaintSystemLayerSocket.bl_idname, LAYER)
+    tree.links.new(output, linked.inputs[LAYER])
+    return linked
+
+
+def _delete(tree, removed):
+    """Delete layer nodes, with the masks, gradient guides and linked layers' sources that nothing else uses.
+
+    A layer that others are linked to stays beside the stack, because it holds what they show.
+    """
+    names = {layer.name for layer in removed}
+    sources = {source.name for source in map(source_of, removed) if source is not None} - names
+    for layer in removed:
         mask = mask_of(layer)
-        guide = getattr(layer, "object", None)
-        tree.nodes.remove(layer)
-        guides.remove_unused(guide)
+        for link in [link for socket in layer.inputs for link in socket.links]:
+            tree.links.remove(link)
         if mask is not None and not mask.outputs[MASK].is_linked:
             tree.nodes.remove(mask)
+        if not _is_shown_by_others(layer, names):
+            guide = getattr(layer, "object", None)
+            tree.nodes.remove(layer)
+            guides.remove_unused(guide)
+    for name in sources:
+        source = tree.nodes[name]
+        if not source.outputs[RESULT].is_linked and not source.outputs[LAYER].is_linked:
+            _delete(tree, [source])
+
+
+def _is_shown_by_others(layer, names):
+    output = layer.outputs.get(LAYER)
+    return output is not None and any(link.to_node.name not in names for link in output.links)
 
 
 def _bottom_slot(folder):
@@ -231,12 +308,13 @@ def _bottom_slot(folder):
     return contents[-1].inputs[BELOW] if contents else folder.inputs[CONTENTS]
 
 
-def _copy(tree, node):
-    copy = tree.nodes.new(node.bl_idname)
+def _copy_settings(node, copy):
     copy.label = node.label
     copy.mute = node.mute
+    # Both check is_runtime, because Blender has a color of its own on every node.
+    settings = {prop.identifier for prop in copy.bl_rna.properties if prop.is_runtime}
     for prop in node.bl_rna.properties:
-        if not prop.is_runtime or prop.is_readonly:
+        if not prop.is_runtime or prop.is_readonly or prop.identifier not in settings:
             continue
         value = getattr(node, prop.identifier)
         if prop.identifier == "image" and value is not None:
@@ -244,10 +322,27 @@ def _copy(tree, node):
         elif prop.identifier == "node_group" and value is not None:
             value = value.copy()
         setattr(copy, prop.identifier, value)
+
+
+def _copy(tree, node, linked=False):
+    """Copy a layer or mask, and the contents of a folder.
+
+    A normal copy has its own images and masks, also when the original is a linked layer. A linked copy shares them.
+    """
     mask = mask_of(node)
+    source = source_of(node) or node
+    if linked and source.can_be_linked:
+        copy = _new_link(tree, _source_beside_stack(tree, source))
+        _copy_settings(node, copy)
+    else:
+        copy = tree.nodes.new(source.bl_idname)
+        _copy_settings(source, copy)
+        if node != source:
+            _copy_settings(node, copy)
     if mask is not None:
-        tree.links.new(_copy(tree, mask).outputs[MASK], copy.inputs[MASK])
+        shown = mask if linked else _copy(tree, mask)
+        tree.links.new(shown.outputs[MASK], copy.inputs[MASK])
     if is_folder(node):
         for inner in reversed(layers(node.inputs[CONTENTS])):
-            _insert(tree, _copy(tree, inner), copy.inputs[CONTENTS])
+            _insert(tree, _copy(tree, inner, linked), copy.inputs[CONTENTS])
     return copy

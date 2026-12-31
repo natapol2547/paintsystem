@@ -13,7 +13,7 @@ from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..nodes.node_group_layer import PaintSystemNodeGroupLayerNode
 from ..nodes.solid_color_layer import PaintSystemSolidColorLayerNode
 from ..stack import edit, images
-from ..stack.read import is_data, is_folder, rows
+from ..stack.read import is_data, is_folder, is_linked, rows
 from ..stack.active import active_channel
 from .common import AddsLayer, EditsLayer, current_layer, current_tree, mesh_object
 
@@ -162,6 +162,23 @@ class PAINT_SYSTEM_OT_duplicate_layer(EditsLayer, Operator):
         return {'FINISHED'}
 
 
+class PAINT_SYSTEM_OT_unlink_layer(EditsLayer, Operator):
+    """Give the active layer its own copy, so painting on it no longer changes the layers it is linked to"""
+    bl_idname = "paint_system.unlink_layer"
+    bl_label = "Unlink Layer"
+
+    @classmethod
+    def poll_layer(cls, context, layer):
+        if not is_linked(layer):
+            cls.poll_message_set("The layer is not linked")
+            return False
+        return True
+
+    def execute(self, context):
+        edit.unlink_layer(current_tree(context), current_layer(context))
+        return {'FINISHED'}
+
+
 class PAINT_SYSTEM_OT_move_layer(EditsLayer, Operator):
     """Move the active layer one row. It goes into open folders and out of them at the edge"""
     bl_idname = "paint_system.move_layer"
@@ -210,6 +227,7 @@ classes = (
     PAINT_SYSTEM_OT_new_folder,
     PAINT_SYSTEM_OT_remove_layer,
     PAINT_SYSTEM_OT_duplicate_layer,
+    PAINT_SYSTEM_OT_unlink_layer,
     PAINT_SYSTEM_OT_move_layer,
     PAINT_SYSTEM_OT_group_layer,
     PAINT_SYSTEM_OT_ungroup,

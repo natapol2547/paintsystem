@@ -5,7 +5,7 @@ from ..material import find
 from ..operators.common import current_channel, current_layer, current_tree, mesh_object
 from ..stack import clipboard
 from ..stack.active import active_channel
-from ..stack.read import channel_outputs, is_folder, mask_of
+from ..stack.read import channel_outputs, is_folder, is_linked, mask_of
 from .icons import icon
 
 
@@ -66,6 +66,9 @@ class PAINT_SYSTEM_MT_layer(Menu):
         layout.operator("paint_system.copy_layer", icon='COPYDOWN')
         layout.operator("paint_system.copy_all_layers", icon='COPYDOWN')
         layout.operator("paint_system.paste_layers", icon='PASTEDOWN')
+        layout.operator("paint_system.paste_linked_layers", icon='LINKED')
+        if layer is not None and is_linked(layer):
+            layout.operator("paint_system.unlink_layer", icon='UNLINKED')
         layout.separator()
         layout.operator("paint_system.group_layer", **icon("folder_plus"))
         if layer is not None and is_folder(layer):
