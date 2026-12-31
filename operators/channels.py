@@ -1,10 +1,11 @@
 from bpy.props import StringProperty
 from bpy.types import Operator
 
-from ..material import find, setup
+from ..material import find, preview, setup
+from ..paint import undo
 from ..stack.active import active_channel, select_channel
 from ..stack.read import channel_outputs
-from .common import current_tree, mesh_object
+from .common import current_channel, current_tree, mesh_object
 
 
 class PAINT_SYSTEM_OT_add_channel(Operator):
@@ -68,7 +69,37 @@ class PAINT_SYSTEM_OT_select_channel(Operator):
         if channel is None:
             return {'CANCELLED'}
         select_channel(tree, channel)
+        preview.follow(tree)
         return {'FINISHED'}
 
 
-classes = (PAINT_SYSTEM_OT_add_channel, PAINT_SYSTEM_OT_remove_channel, PAINT_SYSTEM_OT_select_channel)
+class PAINT_SYSTEM_OT_preview_channel(Operator):
+    """Show only this channel on the model, without lights"""
+    bl_idname = "paint_system.preview_channel"
+    bl_label = "Preview Channel"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        return current_channel(context) is not None
+
+    def execute(self, context):
+        material = mesh_object(context).active_material
+        if preview.is_on(material):
+            preview.hide(material)
+        else:
+            preview.show(material, current_channel(context))
+            space = context.space_data
+            if space is not None and space.type == 'VIEW_3D' and space.shading.type not in {'MATERIAL', 'RENDERED'}:
+                space.shading.type = 'MATERIAL'
+        preview.update_view(context.scene)
+        undo.record_next_step()
+        return {'FINISHED'}
+
+
+classes = (
+    PAINT_SYSTEM_OT_add_channel,
+    PAINT_SYSTEM_OT_remove_channel,
+    PAINT_SYSTEM_OT_select_channel,
+    PAINT_SYSTEM_OT_preview_channel,
+)

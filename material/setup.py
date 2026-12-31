@@ -6,7 +6,7 @@ from ..nodes.channel_output import alpha_socket
 from ..nodes.tree import TREE_IDNAME
 from ..stack import edit, images
 from ..stack.read import channel_outputs
-from . import find
+from . import find, preview
 
 NODE_SPACE = 260.0
 BUMP = {"Height": 0.5, "Distance": 0.05, "Filter Width": 1.0}  # so that paint can go up and down, and edges show
@@ -39,6 +39,7 @@ def add_channel(tree, name):
     edit.add_channel(tree, name)
     for material in find.materials_using(tree):
         _connect_channel(material, name)
+    preview.follow(tree)
 
 
 def remove_channel(channel):
@@ -54,10 +55,12 @@ def remove_channel(channel):
         for material, shader in zip(materials, shaders):
             if shader is not None:
                 _connect_color_alpha(material, find.group_node(material), shader)
+    preview.follow(tree)
 
 
 def remove(material):
     """Take Paint System out of a material and restore its original links."""
+    preview.hide(material)
     group = find.group_node(material)
     tree = find.paint_system_tree(material)
     shader_group = group.node_tree

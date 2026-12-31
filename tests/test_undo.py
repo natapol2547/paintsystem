@@ -4,7 +4,7 @@ import random
 import bpy
 import pytest
 
-from paint_system.material import find
+from paint_system.material import find, preview
 from paint_system.nodes import changes
 from paint_system.paint import undo
 from paint_system.stack.active import active_channel, active_layer
@@ -261,3 +261,20 @@ def test_undo_right_after_a_property(painting):
     bpy.ops.ed.redo()
     assert active_layer(tree()).opacity == pytest.approx(0.6)
     assert state()[3][0][3] == before[3][0][3]
+
+
+def test_undo_changes_that_are_not_in_the_layers(painting):
+    """The material slot and the channel preview. Their steps have to be recorded too."""
+    def seen():
+        obj = bpy.context.object
+        return obj.active_material_index, preview.is_on(obj.active_material)
+
+    bpy.context.object.data.materials.append(bpy.context.object.active_material.copy())
+    ops.make_single_user(*UNDO)
+    ops.preview_channel(*UNDO)
+    ops.select_material(*UNDO, index=1)
+    ops.new_image_layer(*UNDO, **SIZE)
+    assert seen() == (1, False)
+    for expected in ((1, False), (0, True), (0, False)):
+        bpy.ops.ed.undo()
+        assert seen() == expected

@@ -1,7 +1,7 @@
 from bpy.types import Panel, UIList
 
 from ..bake.outdated import is_outdated
-from ..material import find
+from ..material import find, preview
 from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..nodes.node_group_layer import PaintSystemNodeGroupLayerNode
 from ..nodes.solid_color_layer import PaintSystemSolidColorLayerNode
@@ -208,6 +208,9 @@ class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
         if channel is None:
             self.layout.popover("PAINT_SYSTEM_PT_channel", text="No Channel")
         else:
+            self.layout.operator(
+                "paint_system.preview_channel", text="", depress=preview.is_on(context.object.active_material),
+                **icon("channel"))
             self.layout.popover(
                 "PAINT_SYSTEM_PT_channel", text=channel.channel_name, **channel_icon(channel.channel_name))
 

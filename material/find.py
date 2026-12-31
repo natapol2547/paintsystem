@@ -59,8 +59,13 @@ def surface(material):
     return active if active in found else next(iter(found), None)
 
 
+def active_output(node_tree):
+    """The Material Output that shows, or None."""
+    return next(filter(None, map(node_tree.get_output_node, ('ALL', 'EEVEE', 'CYCLES'))), None)
+
+
 def _surfaces(node_tree):
-    output = next(filter(None, map(node_tree.get_output_node, ('ALL', 'EEVEE', 'CYCLES'))), None)
+    output = active_output(node_tree)
     found = []
     waiting = [output] if output is not None else []
     seen = set()

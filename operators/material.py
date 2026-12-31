@@ -1,7 +1,7 @@
 from bpy.props import IntProperty
 from bpy.types import Operator
 
-from ..material import find, setup
+from ..material import find, preview, setup
 from ..paint import undo
 from .common import current_tree, mesh_object
 
@@ -21,6 +21,7 @@ class PAINT_SYSTEM_OT_remove(Operator):
 
     def execute(self, context):
         setup.remove(mesh_object(context).active_material)
+        preview.update_view(context.scene)
         return {'FINISHED'}
 
 
