@@ -33,6 +33,11 @@ class NewImage:
             column.prop(self, "width")
             column.prop(self, "height")
 
+    def set_pixels(self, width, height):
+        self.width, self.height = width, height
+        is_listed = width == height and str(width) in {size[0] for size in SIZES}
+        self.size = str(width) if is_listed else 'CUSTOM'
+
     def pixels(self):
         return (self.width, self.height) if self.size == 'CUSTOM' else (int(self.size), int(self.size))
 

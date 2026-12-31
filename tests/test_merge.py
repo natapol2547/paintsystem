@@ -6,7 +6,7 @@ from paint_system import bake
 from paint_system.material import find
 from paint_system.stack import edit, images
 from paint_system.stack.active import active_channel, active_layer, select
-from paint_system.stack.read import rows
+from paint_system.stack.read import mask_of, rows, source_of
 
 ops = bpy.ops.paint_system
 SOLID = "PaintSystemSolidColorLayerNode"
@@ -14,6 +14,7 @@ IMAGE = "PaintSystemImageLayerNode"
 MASK = "PaintSystemImageMaskNode"
 ADJUSTMENT = "PaintSystemAdjustmentLayerNode"
 SIZE = 16
+PIXELS = {"size": 'CUSTOM', "width": SIZE, "height": SIZE}
 
 
 @pytest.fixture
@@ -46,12 +47,15 @@ def names(tree):
 
 def merge_keeps_the_look(operator, **options):
     before = look()
-    counts = [len(data) for data in (bpy.data.materials, bpy.data.node_groups, bpy.data.scenes, bpy.data.objects)]
+    counts = datablocks()
     assert operator(**options) == {'FINISHED'}
     # An image stores 256 steps, so merging can round a color to the next one.
     assert look() == pytest.approx(before, abs=0.02)
-    assert counts == [
-        len(data) for data in (bpy.data.materials, bpy.data.node_groups, bpy.data.scenes, bpy.data.objects)]
+    assert all(now <= then for now, then in zip(datablocks(), counts, strict=True))
+
+
+def datablocks():
+    return [len(data) for data in (bpy.data.materials, bpy.data.node_groups, bpy.data.scenes, bpy.data.objects)]
 
 
 def test_merge_down(tree):
@@ -105,15 +109,46 @@ def test_merge_layers_clipped_to_the_same_layer(tree):
     assert active_layer(tree).clip
 
 
-def test_merge_folder(tree):
+def test_convert_a_folder(tree):
     folder = edit.add_layer(tree, "PaintSystemFolderNode", "Face", opacity=0.5)
     edit.add_layer(tree, IMAGE, "One", image=noise("One", 1))
     edit.add_layer(tree, IMAGE, "Two", image=noise("Two", 2))
     folder.blend_mode = 'MULTIPLY'
-    select(tree, folder)
-    merge_keeps_the_look(ops.merge_folder)
+    edit.add_mask(tree, folder, MASK, "Mask", image=noise("Mask", 3, is_data=True))
+    merge_keeps_the_look(ops.convert_to_image, **PIXELS)
     assert names(tree) == ["Face", "Base"]
-    assert active_layer(tree).blend_mode == 'MULTIPLY'
+    converted = active_layer(tree)
+    assert (converted.blend_mode, converted.opacity) == ('MULTIPLY', 0.5)
+    assert mask_of(converted).label == "Mask"
+
+
+def test_convert_a_gradient_below_a_clipped_layer(tree):
+    ops.new_gradient_layer(gradient='LINEAR')
+    gradient = active_layer(tree)
+    gradient.opacity = 0.25
+    edit.add_layer(tree, IMAGE, "Top", image=noise("Top", 2), clip=True)
+    select(tree, gradient)
+    merge_keeps_the_look(ops.convert_to_image, **PIXELS)
+    assert names(tree) == ["Top", "Gradient 1", "Base"]
+    assert active_layer(tree).opacity == 0.25
+    assert not ops.convert_to_image.poll()
+
+
+def test_convert_a_hidden_layer(tree):
+    edit.add_layer(tree, SOLID, "Red", color=(1.0, 0.0, 0.0, 1.0), mute=True)
+    ops.convert_to_image(**PIXELS)
+    assert active_layer(tree).mute
+    assert tuple(active_layer(tree).image.pixels[:4]) == (1.0, 0.0, 0.0, 1.0)
+
+
+def test_convert_a_linked_layer(tree):
+    edit.add_layer(tree, SOLID, "Red", color=(1.0, 0.0, 0.0, 1.0))
+    ops.copy_layer()
+    ops.paste_linked_layers()
+    merge_keeps_the_look(ops.convert_to_image, **PIXELS)
+    assert [source_of(row.layer).bl_idname for row in rows(active_channel(tree))][:2] == [IMAGE, SOLID]
+    ops.new_adjustment_layer(adjustment='INVERT')
+    assert not ops.convert_to_image.poll()
 
 
 def test_merge_inside_a_folder(tree):

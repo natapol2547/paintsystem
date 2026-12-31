@@ -59,6 +59,18 @@ def replace_layers(tree, replaced, idname, name, **settings):
     return layer
 
 
+def convert_layer(tree, layer, idname, **settings):
+    """Give a layer another type. It keeps its name, place and mask."""
+    with changes.grouped():
+        converted = _new_node(tree, idname, layer.label, settings)
+        _move_mask(tree, layer, converted)
+        _swap(tree, layer, converted)
+        _delete(tree, with_contents(layer))
+        arrange(tree)
+        select(tree, converted)
+    return converted
+
+
 def remove_layer(tree, layer):
     """Remove a layer, with everything inside it if it is a folder, and masks nothing else uses."""
     channel = active_channel(tree)
@@ -244,6 +256,12 @@ def _swap(tree, old, new):
         tree.links.remove(link)
 
 
+def _move_mask(tree, old, new):
+    for link in list(old.inputs[MASK].links):
+        tree.links.new(link.from_socket, new.inputs[MASK])
+        tree.links.remove(link)
+
+
 def _source_beside_stack(tree, layer):
     """The node that holds what a layer shows. If that is a layer in the stack, a linked layer takes its place.
 
@@ -254,9 +272,7 @@ def _source_beside_stack(tree, layer):
         return source
     linked = _new_link(tree, source)
     _copy_settings(source, linked)
-    for link in list(source.inputs[MASK].links):
-        tree.links.new(link.from_socket, linked.inputs[MASK])
-        tree.links.remove(link)
+    _move_mask(tree, source, linked)
     _swap(tree, source, linked)
     name = source.name
     source.name = f"{name} Source"

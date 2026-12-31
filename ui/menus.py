@@ -76,8 +76,7 @@ class PAINT_SYSTEM_MT_layer(Menu):
         layout.separator()
         layout.operator("paint_system.merge_layer", text="Merge Up", **icon("merge_up")).direction = 'UP'
         layout.operator("paint_system.merge_layer", text="Merge Down", **icon("merge_down")).direction = 'DOWN'
-        if layer is not None and is_folder(layer):
-            layout.operator("paint_system.merge_folder", **icon("merge"))
+        layout.operator("paint_system.convert_to_image", **icon("image"))
         layout.separator()
         layout.menu("PAINT_SYSTEM_MT_filters", icon='FILTER')
         if layer is not None and mask_of(layer) is not None:

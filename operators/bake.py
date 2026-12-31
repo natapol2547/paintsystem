@@ -10,7 +10,7 @@ from ..material.uv import ensure_uv_map
 from ..stack import images
 from ..stack.read import channel_outputs
 from .common import current_channel, current_tree, mesh_object
-from .layers import SIZES, NewImage
+from .layers import NewImage
 
 
 def baked_channels(tree):
@@ -55,9 +55,7 @@ class BakesChannels(NewImage):
         active = mesh_object(context).data.uv_layers.active
         self.uv_map = channel.bake_uv_map or (active.name if active is not None else "")
         if channel.bake_image is not None:
-            self.width, self.height = channel.bake_image.size
-            size = str(self.width)
-            self.size = size if self.width == self.height and size in {item[0] for item in SIZES} else 'CUSTOM'
+            self.set_pixels(*channel.bake_image.size)
         return context.window_manager.invoke_props_dialog(self, width=300)
 
     def draw(self, context):

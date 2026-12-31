@@ -5,7 +5,7 @@ import bpy
 
 from ..material import find
 from ..nodes import changes
-from ..nodes.common import BELOW, RESULT
+from ..nodes.common import BELOW, MASK, RESULT
 from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..stack import edit
 from ..stack.active import active_channel
@@ -50,17 +50,19 @@ def merge(material, merged, uv_map):
     It keeps the blend mode of the lowest one. Opacity, masks and the other blend modes become paint.
     """
     _check(merged)
-    tree = find.paint_system_tree(material)
-    channel = active_channel(tree)
     bottom = merged[-1]
-    # Paint for other materials that share the layers has to be in the image too.
-    faces = target(find.materials_using(tree), uv_map)
-    with _material_with(tree, channel, merged) as alone:
-        image = render_channel(alone, channel, _size(merged), faces)
-    image.name = f"{material.name} {bottom.label}"
+    image = _render(material, merged, size_of(merged), uv_map)
     return edit.replace_layers(
-        tree, merged, PaintSystemImageLayerNode.bl_idname, bottom.label, image=image, uv_map=uv_map,
-        blend_mode=blend_mode_as_one(bottom), clip=bottom.clip)
+        find.paint_system_tree(material), merged, PaintSystemImageLayerNode.bl_idname, bottom.label, image=image,
+        uv_map=uv_map, blend_mode=blend_mode_as_one(bottom), clip=bottom.clip)
+
+
+def convert(material, layer, size, uv_map):
+    """Turn what a layer shows, or a folder with everything in it, into paint. Its blending and mask stay."""
+    image = _render(material, [layer], size, uv_map, only_content=True)
+    return edit.convert_layer(
+        find.paint_system_tree(material), layer, PaintSystemImageLayerNode.bl_idname, image=image, uv_map=uv_map,
+        blend_mode=blend_mode_as_one(layer), opacity=layer.opacity, clip=layer.clip, mute=layer.mute)
 
 
 def uv_map_of(merged):
@@ -68,9 +70,23 @@ def uv_map_of(merged):
     return next((node.uv_map for node in reversed(_image_nodes(merged)) if node.uv_map), "")
 
 
+def _render(material, merged, size, uv_map, only_content=False):
+    tree = find.paint_system_tree(material)
+    channel = active_channel(tree)
+    # Paint for other materials that share the layers has to be in the image too.
+    faces = target(find.materials_using(tree), uv_map)
+    with _material_with(tree, channel, merged, only_content) as alone:
+        image = render_channel(alone, channel, size, faces)
+    image.name = f"{material.name} {merged[-1].label}"
+    return image
+
+
 @contextmanager
-def _material_with(tree, channel, merged):
-    """A temporary material that shows only the given layers, over nothing."""
+def _material_with(tree, channel, merged, only_content):
+    """A temporary material that shows only the given layers, over nothing.
+
+    With `only_content`, the lowest one has no mask and is fully visible.
+    """
     copy = tree.copy()
     with changes.grouped():
         output = copy.nodes[channel.name]
@@ -84,6 +100,10 @@ def _material_with(tree, channel, merged):
             for layer in copies:
                 layer.clip = False
         bottom.blend_mode = 'MIX'
+        if only_content:
+            bottom.mute, bottom.opacity = False, 1.0
+            for link in list(bottom.inputs[MASK].links):
+                copy.links.remove(link)
         changes.notify(copy)
     material = bpy.data.materials.new("Paint System Merge")
     if not material.use_nodes:
@@ -107,7 +127,7 @@ def _image_nodes(merged):
     return [node for node in map(source_of, with_masks(merged)) if getattr(node, "image", None) is not None]
 
 
-def _size(merged):
+def size_of(merged):
     """The size of the largest image."""
     sizes = [tuple(node.image.size) for node in _image_nodes(merged)]
     return max((size for size in sizes if all(size)), key=lambda size: size[0] * size[1], default=DEFAULT_SIZE)
