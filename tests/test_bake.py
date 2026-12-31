@@ -217,3 +217,22 @@ def test_space_without_faces_is_transparent(plane):
     image = start_bake(plane, 64).bake_image
     assert pixel(image, 0.25) == RED
     assert pixel(image, 0.9) == (0.0, 0.0, 0.0, 0.0)
+
+
+def test_undo(plane):
+    ops.new_solid_color_layer('EXEC_DEFAULT', True)
+    bpy.ops.ed.undo_push(message="Layer")
+    ops.bake_channel('EXEC_DEFAULT', True, size='CUSTOM', width=8, height=8)
+    ops.bake_channel('EXEC_DEFAULT', True, size='CUSTOM', width=16, height=16)
+
+    def channel():
+        return active_channel(find.paint_system_tree(bpy.context.object.active_material))
+
+    assert tuple(channel().bake_image.size) == (16, 16)
+    bpy.ops.ed.undo()
+    assert channel().is_baked()
+    bpy.ops.ed.undo()
+    assert channel().bake_image is None
+    assert not any(node.type == 'TEX_IMAGE' for node in channel().id_data.shader_group.nodes)
+    bpy.ops.ed.redo()
+    assert channel().is_baked()
