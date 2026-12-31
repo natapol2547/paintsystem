@@ -103,6 +103,9 @@ def test_surface_is_found_behind_mix_shaders(cube):
     assert find.surface(material) == principled(material)
     nodes.active = diffuse
     assert find.surface(material) == diffuse
+    setup.ensure_tree(cube)
+    nodes.active = principled(material)
+    assert find.surface(material) == diffuse
 
 
 def test_material_without_a_surface(cube):

@@ -41,11 +41,16 @@ def materials_using(tree):
 def surface(material):
     """The Principled or Diffuse BSDF that feeds the active Material Output, or None.
 
-    With several behind Mix Shaders, the one that is active in the Shader Editor wins.
+    With several behind Mix Shaders, it is the one Paint System already feeds, or the one that is active
+    in the Shader Editor.
     """
     if material is None or material.node_tree is None:
         return None
     found = _surfaces(material.node_tree)
+    group = group_node(material)
+    for node in found:
+        if group is not None and any(link.from_node == group for socket in node.inputs for link in socket.links):
+            return node
     active = material.node_tree.nodes.active
     return active if active in found else next(iter(found), None)
 
