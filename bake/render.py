@@ -1,19 +1,60 @@
-"""Renders one output of a material into an image, with Cycles."""
+"""Renders layers into an image, with Cycles."""
 from contextlib import contextmanager
+from typing import NamedTuple
 
 import bpy
 
+from ..material import find
+from ..stack import images
+from ..stack.read import is_data
 
-def render_socket(objects, material, socket, image, uv_map):
-    """Bake what `socket`, an output of a node in `material`, gives each point of the UV map.
+
+class Target(NamedTuple):
+    """The faces to bake: those of the objects that show one of the materials."""
+    objects: list
+    materials: list
+    uv_map: str
+
+
+def target(materials, uv_map):
+    """Every mesh that shows one of the materials and has the UV map."""
+    objects = [
+        obj for obj in bpy.data.objects
+        if obj.type == 'MESH' and obj.users_scene and uv_map in obj.data.uv_layers
+        and any(slot.material in materials for slot in obj.material_slots if slot.material is not None)]
+    if not objects:
+        raise ValueError(f'No mesh with this material has a UV map called "{uv_map}"')
+    return Target(objects, materials, uv_map)
+
+
+def render_channel(material, channel, size, target):
+    """A new image of what the layers of a channel look like in a material."""
+    group = find.group_node(material)
+    image = images.new(f"{material.name} {channel.channel_name}", *size, is_data=is_data(channel))
+    alpha = images.new("Alpha", *size, is_data=True)
+    try:
+        _render_socket(material, group.outputs[channel.channel_name], image, target)
+        _render_socket(material, group.outputs[f"{channel.channel_name} Alpha"], alpha, target)
+        images.set_alpha(image, alpha)
+        images.store(image)
+    except RuntimeError:
+        bpy.data.images.remove(image)
+        raise
+    finally:
+        bpy.data.images.remove(alpha)
+    return image
+
+
+def _render_socket(material, socket, image, target):
+    """Bake what `socket`, an output of a node in `material`, gives each point of the target.
 
     This happens in a scene of its own with copies of the objects and the material, so the mode, the
     selection, the render settings and the material of the artist are never touched.
     """
     with _bake_material(material, socket, image) as bake_material, _bake_scene() as scene:
-        copies = [_add_copy(scene, obj, material, bake_material) for obj in objects]
+        copies = [_add_copy(scene, obj, target.materials, bake_material) for obj in target.objects]
         try:
-            _bake(scene, copies, image, uv_map)
+            _bake(scene, copies, image, target.uv_map)
         finally:
             for copy in copies:
                 bpy.data.objects.remove(copy)
@@ -56,21 +97,21 @@ def _bake_material(material, socket, image):
     source = next(other for other in nodes[socket.node.name].outputs if other.identifier == socket.identifier)
     links.new(source, emission.inputs["Color"])
     links.new(emission.outputs[0], output.inputs["Surface"])
-    target = nodes.new("ShaderNodeTexImage")
-    target.image = image
-    nodes.active = target
+    texture = nodes.new("ShaderNodeTexImage")
+    texture.image = image
+    nodes.active = texture
     try:
         yield copy
     finally:
         bpy.data.materials.remove(copy)
 
 
-def _add_copy(scene, obj, material, bake_material):
+def _add_copy(scene, obj, materials, bake_material):
     copy = obj.copy()
     copy.hide_render = copy.hide_viewport = False
     scene.collection.objects.link(copy)
     for slot, original in zip(copy.material_slots, obj.material_slots):
         slot.link = 'OBJECT'
-        slot.material = bake_material if original.material == material else None
+        slot.material = bake_material if original.material in materials else None
     copy.select_set(True, view_layer=scene.view_layers[0])
     return copy

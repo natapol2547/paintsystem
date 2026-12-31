@@ -23,19 +23,10 @@ def pixel(image, x=0.5, y=0.5):
     return pytest.approx(tuple(image.pixels[start:start + 4]), abs=0.01)
 
 
-@pytest.fixture
-def plane():
-    """A plane whose UV map fills the image."""
-    bpy.ops.mesh.primitive_plane_add()
-    obj = bpy.context.object
-    setup.ensure_tree(obj)
-    return obj
-
-
 def start_bake(obj, size=32):
     material = obj.active_material
     channel = active_channel(find.paint_system_tree(material))
-    bake.bake_channel(material, channel, size, size, obj.data.uv_layers.active.name)
+    bake.bake_channel(material, channel, (size, size), obj.data.uv_layers.active.name)
     return channel
 
 
@@ -170,7 +161,7 @@ def test_buttons(plane, tmp_path):
 
 def test_missing_uv_map(plane):
     ops.new_solid_color_layer()
-    with pytest.raises(RuntimeError, match="no UV map"):
+    with pytest.raises(RuntimeError, match="No mesh with this material has a UV map"):
         ops.bake_channel(size='CUSTOM', width=8, height=8, uv_map="Other")
     plane.data.uv_layers.remove(plane.data.uv_layers[0])
     ops.bake_channel(size='CUSTOM', width=8, height=8, uv_map="")

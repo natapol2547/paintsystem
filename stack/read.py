@@ -5,7 +5,7 @@ from ..nodes.adjustment_layer import PaintSystemAdjustmentLayerNode
 from ..nodes.base import PaintSystemBaseNode
 from ..nodes.channel_output import PaintSystemChannelOutputNode
 from ..nodes.common import BELOW, MASK, RESULT
-from ..nodes.folder import CONTENTS, PaintSystemFolderNode
+from ..nodes.folder import CONTENTS, PASS_THROUGH, PaintSystemFolderNode
 
 
 class Row(NamedTuple):
@@ -97,6 +97,20 @@ def mask_of(layer):
     """The mask node of a layer, or None."""
     socket = layer.inputs.get(MASK)
     return linked_node(socket) if socket is not None else None
+
+
+def with_contents(layer):
+    """A layer and, if it is a folder, everything in it."""
+    found = [layer]
+    if is_folder(layer):
+        for inner in layers(layer.inputs[CONTENTS]):
+            found += with_contents(inner)
+    return found
+
+
+def blend_mode_as_one(layer):
+    """The blend mode of a layer that is blended as one. A folder treated that way has no Pass Through."""
+    return 'MIX' if layer.blend_mode == PASS_THROUGH else layer.blend_mode
 
 
 def is_folder(node):

@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from pathlib import Path
 
 import bpy
@@ -16,6 +17,26 @@ def baked_channels(tree):
     return [channel for channel in channel_outputs(tree) if channel.bake_image is not None]
 
 
+def can_bake(cls, context):
+    """The part of poll that every operator that bakes shares."""
+    if context.mode == 'EDIT_MESH':
+        cls.poll_message_set("Leave Edit Mode first")
+        return False
+    if "cycles" not in context.preferences.addons:
+        cls.poll_message_set("Baking needs the Cycles Render Engine add-on")
+        return False
+    return True
+
+
+@contextmanager
+def wait_cursor(context):
+    context.window.cursor_modal_set('WAIT')
+    try:
+        yield
+    finally:
+        context.window.cursor_modal_restore()
+
+
 class BakesChannels(NewImage):
     """For operators that bake. They start with the size and UV map of the last bake."""
     bl_options = {'UNDO'}
@@ -27,13 +48,7 @@ class BakesChannels(NewImage):
         if current_channel(context) is None:
             cls.poll_message_set("Add a layer first")
             return False
-        if context.mode == 'EDIT_MESH':
-            cls.poll_message_set("Leave Edit Mode first")
-            return False
-        if "cycles" not in context.preferences.addons:
-            cls.poll_message_set("Baking needs the Cycles Render Engine add-on")
-            return False
-        return True
+        return can_bake(cls, context)
 
     def invoke(self, context, event):
         channel = current_channel(context)
@@ -52,18 +67,13 @@ class BakesChannels(NewImage):
     def execute(self, context):
         obj = mesh_object(context)
         uv_map = self.uv_map or ensure_uv_map(obj)
-        if uv_map not in obj.data.uv_layers:
-            self.report({'ERROR'}, f'The mesh has no UV map called "{uv_map}"')
-            return {'CANCELLED'}
-        context.window.cursor_modal_set('WAIT')
         try:
-            for channel in self.channels(context):
-                bake.bake_channel(obj.active_material, channel, *self.pixels(), uv_map)
-        except RuntimeError as error:
-            self.report({'ERROR'}, f"{channel.channel_name} was not baked: {error}")
+            with wait_cursor(context):
+                for channel in self.channels(context):
+                    bake.bake_channel(obj.active_material, channel, self.pixels(), uv_map)
+        except (RuntimeError, ValueError) as error:
+            self.report({'ERROR'}, str(error))
             return {'CANCELLED'}
-        finally:
-            context.window.cursor_modal_restore()
         return {'FINISHED'}
 
 

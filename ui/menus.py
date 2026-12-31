@@ -45,6 +45,11 @@ class PAINT_SYSTEM_MT_layer(Menu):
         if layer is not None and is_folder(layer):
             layout.operator("paint_system.ungroup", **icon("folder_open"))
         layout.separator()
+        layout.operator("paint_system.merge_layer", text="Merge Up", icon='TRIA_UP_BAR').direction = 'UP'
+        layout.operator("paint_system.merge_layer", text="Merge Down", icon='TRIA_DOWN_BAR').direction = 'DOWN'
+        if layer is not None and is_folder(layer):
+            layout.operator("paint_system.merge_folder", **icon("merge"))
+        layout.separator()
         if layer is not None and mask_of(layer) is not None:
             layout.operator("paint_system.remove_mask", icon='X')
         else:

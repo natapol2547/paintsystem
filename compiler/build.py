@@ -2,7 +2,7 @@
 from ..nodes.common import RESULT
 from ..nodes.folder import CONTENTS, PASS_THROUGH
 from ..nodes.plan import GROUP_INPUT, GROUP_OUTPUT, LayerColor, Output, Plan, add_image
-from ..stack.read import channel_outputs, is_adjustment, is_base, is_folder, layers, mask_of
+from ..stack.read import blend_mode_as_one, channel_outputs, is_adjustment, is_base, is_folder, layers, mask_of
 from .blend import CLEAR, add_blend, add_clipped, add_fade
 
 COLUMN = 300.0
@@ -100,14 +100,15 @@ class _Stack:
             if clipped_content is not None:
                 content = add_clipped(
                     self.plan, self._key(above), above.label, clipped_content, content,
-                    _mode(above), above.opacity, self._place())
+                    blend_mode_as_one(above), above.opacity, self._place())
         if is_base(layer):
             return content
         if is_adjustment(layer):
             return add_clipped(
                 self.plan, key, layer.label, content, below, layer.blend_mode, layer.opacity, self._place())
         return add_blend(
-            self.plan, key, layer.label, content, below, _mode(layer), layer.opacity, self._place())
+            self.plan, key, layer.label, content, below, blend_mode_as_one(layer), layer.opacity,
+            self._place())
 
     def _content(self, layer, below):
         """The color of a layer with its mask applied, before it is blended. Only adjustments use `below`."""
@@ -145,8 +146,3 @@ class _Stack:
         x = self.x
         self.x += COLUMN
         return x, self.y
-
-
-def _mode(layer):
-    """The blend mode of a layer that is blended as one. A folder treated that way has no Pass Through."""
-    return 'MIX' if layer.blend_mode == PASS_THROUGH else layer.blend_mode

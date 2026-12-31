@@ -7,7 +7,7 @@ from ..nodes.folder import CONTENTS, PaintSystemFolderNode
 from . import images
 from .active import active_channel, active_layer, select, select_channel
 from .arrange import arrange
-from .read import channel_outputs, is_base, is_folder, layers, linked_node, mask_of, row_of, rows
+from .read import channel_outputs, is_base, is_folder, layers, linked_node, mask_of, row_of, rows, with_contents
 
 
 def add_channel(tree, name):
@@ -43,11 +43,21 @@ def add_layer(tree, idname, name, **settings):
     else:
         slot = row_of(channel, active).slot
     with changes.grouped():
-        layer = tree.nodes.new(idname)
-        layer.label = name
-        for key, value in settings.items():
-            setattr(layer, key, value)
+        layer = _new_node(tree, idname, name, settings)
         _insert(tree, layer, slot)
+        arrange(tree)
+        select(tree, layer)
+    return layer
+
+
+def replace_layers(tree, replaced, idname, name, **settings):
+    """Put one new layer in the place of adjacent layers, given top first."""
+    with changes.grouped():
+        layer = _new_node(tree, idname, name, settings)
+        _insert(tree, layer, row_of(active_channel(tree), replaced[0]).slot)
+        for old in replaced:
+            _take_out(tree, old)
+            _delete(tree, with_contents(old))
         arrange(tree)
         select(tree, layer)
     return layer
@@ -61,7 +71,7 @@ def remove_layer(tree, layer):
     neighbor = order[position + 1] if position + 1 < len(order) else order[position - 1] if position else None
     with changes.grouped():
         _take_out(tree, layer)
-        _delete(tree, _with_contents(layer))
+        _delete(tree, with_contents(layer))
         arrange(tree)
         select(tree, neighbor)
 
@@ -143,10 +153,7 @@ def move_layer(tree, layer, direction):
 
 def add_mask(tree, layer, idname, name, **settings):
     with changes.grouped():
-        mask = tree.nodes.new(idname)
-        mask.label = name
-        for key, value in settings.items():
-            setattr(mask, key, value)
+        mask = _new_node(tree, idname, name, settings)
         tree.links.new(mask.outputs[MASK], layer.inputs[MASK])
         arrange(tree)
         select(tree, mask)
@@ -161,6 +168,14 @@ def remove_mask(tree, layer):
         if mask is not None and not mask.outputs[MASK].is_linked:
             tree.nodes.remove(mask)
         select(tree, layer)
+
+
+def _new_node(tree, idname, name, settings):
+    node = tree.nodes.new(idname)
+    node.label = name
+    for key, value in settings.items():
+        setattr(node, key, value)
+    return node
 
 
 def _insert(tree, layer, slot):
@@ -196,14 +211,6 @@ def _bottom_slot(folder):
     """The input under the lowest layer in a folder."""
     contents = layers(folder.inputs[CONTENTS])
     return contents[-1].inputs[BELOW] if contents else folder.inputs[CONTENTS]
-
-
-def _with_contents(layer):
-    found = [layer]
-    if is_folder(layer):
-        for inner in layers(layer.inputs[CONTENTS]):
-            found += _with_contents(inner)
-    return found
 
 
 def _copy(tree, node):

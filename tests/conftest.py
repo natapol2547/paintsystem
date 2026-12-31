@@ -61,3 +61,14 @@ def cube():
         material.use_nodes = True
     obj.active_material = material
     return obj
+
+
+@pytest.fixture
+def plane():
+    """An active plane whose UV map fills the image, with Paint System in its material."""
+    from paint_system.material import setup
+
+    bpy.ops.mesh.primitive_plane_add()
+    obj = bpy.context.object
+    setup.ensure_tree(obj)
+    return obj
