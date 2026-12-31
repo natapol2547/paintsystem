@@ -17,23 +17,23 @@ NARROW = 240
 
 class PAINT_SYSTEM_UL_layers(UIList):
     """Shows the nodes of a tree that are layers of the active channel, in stack order."""
-    # Rows by node name. On the class, because Blender makes a new list object for every call.
-    rows = {}
+    # Filled by filter_items. On the class, because Blender makes a new list object for every call.
+    row_by_node = {}
 
     def filter_items(self, context, tree, property):
         channel = active_channel(tree)
         order = rows(channel)
-        PAINT_SYSTEM_UL_layers.rows = {row.layer.name: row for row in order}
+        PAINT_SYSTEM_UL_layers.row_by_node = {row.layer.name: row for row in order}
         search = self.filter_name.lower()
         shown = {row.layer.name for row in (order if search else visible_rows(channel))
                  if search in row.layer.label.lower()}
         flags = [self.bitflag_filter_item if node.name in shown else 0 for node in tree.nodes]
-        positions = {name: position for position, name in enumerate(self.rows)}
+        positions = {name: position for position, name in enumerate(self.row_by_node)}
         others = iter(range(len(positions), len(tree.nodes)))
         return flags, [positions[node.name] if node.name in positions else next(others) for node in tree.nodes]
 
     def draw_item(self, context, layout, tree, layer, _icon, active_data, active_property, index=0, flt_flag=0):
-        row = self.rows.get(layer.name)
+        row = self.row_by_node.get(layer.name)
         if row is None:
             return
         line = layout.row(align=True)
@@ -58,7 +58,7 @@ class PAINT_SYSTEM_UL_layers(UIList):
         while row is not None:
             if row.layer.mute:
                 return False
-            row = self.rows[row.folder.name] if row.folder is not None else None
+            row = self.row_by_node[row.folder.name] if row.folder is not None else None
         return True
 
 
