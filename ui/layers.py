@@ -161,6 +161,9 @@ class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
             _draw_start(layout, context)
             return
         layout.enabled = tree.library is None
+        if active_channel(tree) is None:
+            layout.label(text="Add a channel to paint on", icon='INFO')
+            return
         layer = active_layer(tree)
         box = layout.box()
         if layer is not None:

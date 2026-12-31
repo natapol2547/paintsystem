@@ -71,6 +71,9 @@ def _draw_channels(layout, context):
     active = active_channel(tree)
     header, body = layout.panel("paint_system_channels", default_closed=True)
     header.label(text="Channels", **icon("channel"))
+    if active is None:
+        header.menu("PAINT_SYSTEM_MT_add_channel", text="Add Channel", icon='ADD')
+        return
     if body is None:
         header.menu("PAINT_SYSTEM_MT_channel", text=active.channel_name, **channel_icon(active.channel_name))
         return

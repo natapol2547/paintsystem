@@ -3,8 +3,9 @@ import pytest
 from layout import draw
 
 from paint_system.material import find, setup
+from paint_system.nodes import changes
 from paint_system.stack import images
-from paint_system.stack.active import active_layer, select
+from paint_system.stack.active import active_channel, active_layer, select
 from paint_system.stack.read import rows
 
 ops = bpy.ops.paint_system
@@ -150,3 +151,15 @@ def test_drawing_changes_nothing(cube):
     layers()
     main()
     assert ([(node.name, node.select) for node in tree().nodes], len(bpy.data.images)) == before
+
+
+def test_tree_without_a_channel(cube):
+    """Deleting the Channel Output in the node editor is allowed."""
+    ops.new_solid_color_layer()
+    tree().nodes.remove(active_channel(tree()))
+    changes.flush()
+    assert "Add Channel" in main() and "Add Channel" in main(open_panels=EVERY_PANEL)
+    assert "Add a channel to paint on" in layers()
+    ops.add_channel(name="Color")
+    ops.new_solid_color_layer()
+    assert any("Solid Color" in line for line in layers())
