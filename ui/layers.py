@@ -4,6 +4,7 @@ from ..material import find
 from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..nodes.solid_color_layer import PaintSystemSolidColorLayerNode
 from ..operators.common import current_tree, mesh_object
+from ..paint.canvas import canvas_of
 from ..stack.active import active_channel, active_layer
 from ..stack.read import is_base, is_folder, mask_of, rows, visible_rows
 from .icons import icon
@@ -143,6 +144,7 @@ class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
         if tree is None:
             _draw_start(layout, context)
             return
+        layout.enabled = tree.library is None
         layer = active_layer(tree)
         box = layout.box()
         if layer is not None:
@@ -186,7 +188,10 @@ def _draw_blending(layout, context, layer):
     if is_base(layer):
         row = layout.row()
         row.scale_y = BUTTON if wide else BUTTON * 2.0
-        row.label(text="From the material", icon='MATERIAL')
+        if context.mode == 'PAINT_TEXTURE' and canvas_of(context.object.active_material).image is not None:
+            row.label(text="Strokes change the original image", icon='ERROR')
+        else:
+            row.label(text="From the material", icon='MATERIAL')
         return
     split = layout.split(factor=0.7) if wide else layout.column(align=True)
     split.scale_x = split.scale_y = BUTTON
