@@ -1,0 +1,173 @@
+import bpy
+import pytest
+
+from paint_system.material import find, setup
+from paint_system.material.uv import ensure_uv_map
+from paint_system.stack.active import active_channel, active_layer
+from paint_system.stack.read import rows
+
+SOLID = "PaintSystemSolidColorLayerNode"
+
+
+def snapshot(material):
+    """Everything about a material that Paint System must give back."""
+    tree = material.node_tree
+    links = sorted(
+        (link.from_node.name, link.from_socket.identifier, link.to_node.name, link.to_socket.identifier)
+        for link in tree.links)
+    values = {
+        (node.name, socket.identifier): _rounded(socket.default_value)
+        for node in tree.nodes for socket in node.inputs if hasattr(socket, "default_value")
+    }
+    return sorted(node.name for node in tree.nodes), links, values
+
+
+def _rounded(value):
+    return [round(part, 5) for part in value] if hasattr(value, "__len__") else round(value, 5)
+
+
+def node_of(material, idname):
+    return next(node for node in material.node_tree.nodes if node.bl_idname == idname)
+
+
+def principled(material):
+    return node_of(material, "ShaderNodeBsdfPrincipled")
+
+
+def test_a_value_moves_to_the_group_and_back(cube):
+    material = cube.active_material
+    principled(material).inputs["Base Color"].default_value = (0.1, 0.2, 0.3, 1.0)
+    before = snapshot(material)
+
+    tree = setup.ensure_tree(cube)
+    group = find.group_node(material)
+    assert find.paint_system_tree(material) == tree
+    assert tuple(group.inputs["Color"].default_value) == pytest.approx((0.1, 0.2, 0.3, 1.0))
+    assert principled(material).inputs["Base Color"].links[0].from_node == group
+    assert [row.layer.label for row in rows(active_channel(tree))] == ["Base"]
+    assert setup.ensure_tree(cube) == tree
+
+    setup.remove(material)
+    assert snapshot(material) == before
+    assert len(bpy.data.node_groups) == 0
+
+
+def test_an_existing_texture_feeds_the_group(cube):
+    material = cube.active_material
+    texture = material.node_tree.nodes.new("ShaderNodeTexImage")
+    material.node_tree.links.new(texture.outputs["Color"], principled(material).inputs["Base Color"])
+    before = snapshot(material)
+    assert find.base(material).node == texture
+
+    setup.ensure_tree(cube)
+    assert find.group_node(material).inputs["Color"].links[0].from_node == texture
+    assert find.base(material).node == texture
+
+    setup.remove(material)
+    assert snapshot(material) == before
+
+
+def test_edits_to_the_base_color_survive_removal(cube):
+    material = cube.active_material
+    setup.ensure_tree(cube)
+    find.group_node(material).inputs["Color"].default_value = (1.0, 0.0, 0.0, 1.0)
+    setup.remove(material)
+    assert tuple(principled(material).inputs["Base Color"].default_value) == (1.0, 0.0, 0.0, 1.0)
+
+
+def test_object_without_a_material_gets_one(cube):
+    cube.data.materials.clear()
+    setup.ensure_tree(cube)
+    assert find.group_node(cube.active_material) is not None
+
+
+def test_empty_material_slot_gets_a_material(cube):
+    cube.active_material = None
+    assert len(cube.material_slots) == 1
+    setup.ensure_tree(cube)
+    assert len(cube.material_slots) == 1
+    assert cube.active_material is not None
+
+
+def test_surface_is_found_behind_mix_shaders(cube):
+    material = cube.active_material
+    nodes, links = material.node_tree.nodes, material.node_tree.links
+    output = node_of(material, "ShaderNodeOutputMaterial")
+    mix = nodes.new("ShaderNodeMixShader")
+    reroute = nodes.new("NodeReroute")
+    diffuse = nodes.new("ShaderNodeBsdfDiffuse")
+    links.new(principled(material).outputs[0], mix.inputs[1])
+    links.new(diffuse.outputs[0], reroute.inputs[0])
+    links.new(reroute.outputs[0], mix.inputs[2])
+    links.new(mix.outputs[0], output.inputs["Surface"])
+    nodes.active = output
+    assert find.surface(material) == principled(material)
+    nodes.active = diffuse
+    assert find.surface(material) == diffuse
+
+
+def test_material_without_a_surface(cube):
+    material = cube.active_material
+    nodes = material.node_tree.nodes
+    nodes.clear()
+    emission = nodes.new("ShaderNodeEmission")
+    output = nodes.new("ShaderNodeOutputMaterial")
+    material.node_tree.links.new(emission.outputs[0], output.inputs["Surface"])
+    assert find.base(material) is None
+    with pytest.raises(ValueError):
+        setup.ensure_tree(cube)
+    assert len(bpy.data.node_groups) == 0
+
+    setup.add_surface(cube)
+    assert find.surface(material) == principled(material)
+    assert output.name in nodes
+    setup.ensure_tree(cube)
+
+
+def test_channels(cube):
+    material = cube.active_material
+    principled(material).inputs["Roughness"].default_value = 0.25
+    before = snapshot(material)
+    tree = setup.ensure_tree(cube)
+    assert find.available_channels(material) == ["Metallic", "Roughness", "Alpha"]
+
+    setup.add_channel(material, "Roughness")
+    assert active_channel(tree).channel_name == "Roughness"
+    assert active_layer(tree) == rows(active_channel(tree))[0].layer
+    assert find.available_channels(material) == ["Metallic", "Alpha"]
+    assert tuple(find.group_node(material).inputs["Roughness"].default_value) == (0.25, 0.25, 0.25, 1.0)
+    assert principled(material).inputs["Roughness"].is_linked
+
+    setup.remove_channel(material, active_channel(tree))
+    assert active_channel(tree).channel_name == "Color"
+    assert not principled(material).inputs["Roughness"].is_linked
+    assert principled(material).inputs["Roughness"].default_value == 0.25
+    assert len(tree.nodes) == 2
+
+    setup.add_channel(material, "Metallic")
+    setup.remove(material)
+    assert snapshot(material) == before
+
+
+def test_removing_from_one_of_two_materials_keeps_the_layers(cube):
+    tree = setup.ensure_tree(cube)
+    copy = cube.active_material.copy()
+    assert find.paint_system_tree(copy) == tree
+    setup.remove(copy)
+    assert find.paint_system_tree(cube.active_material) == tree
+
+
+def test_uv_map_is_made_only_when_missing(cube):
+    assert ensure_uv_map(cube) == cube.data.uv_layers.active.name
+    bpy.ops.mesh.primitive_cube_add()
+    other = bpy.context.object
+    for obj in (cube, other):
+        while obj.data.uv_layers:
+            obj.data.uv_layers.remove(obj.data.uv_layers[0])
+    cube.select_set(True)
+    assert ensure_uv_map(other) == "UVMap"
+    corners = {tuple(round(value, 3) for value in loop.uv) for loop in other.data.uv_layers.active.data}
+    assert len(corners) > 4
+    assert len(cube.data.uv_layers) == 0
+    assert cube.select_get() and other.select_get()
+    assert other.mode == 'OBJECT'

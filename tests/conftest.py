@@ -1,5 +1,6 @@
 """Loads the repository as the `paint_system` add-on inside the bpy module."""
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
@@ -21,6 +22,18 @@ def _load_add_on():
 add_on = _load_add_on()
 
 
+def pytest_sessionfinish(session, exitstatus):
+    session.config.exit_status = int(exitstatus)
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_unconfigure(config):
+    """Leave without Blender's own cleanup, which can crash or hang when bpy runs outside the Blender app."""
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(config.exit_status)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def registered():
     add_on.register()
@@ -36,3 +49,15 @@ def empty_file(registered):
 @pytest.fixture
 def tree():
     return bpy.data.node_groups.new("Painting", "PaintSystemTree")
+
+
+@pytest.fixture
+def cube():
+    """An active cube with a Principled material."""
+    bpy.ops.mesh.primitive_cube_add()
+    obj = bpy.context.object
+    material = bpy.data.materials.new("Paint Me")
+    if not material.use_nodes:
+        material.use_nodes = True
+    obj.active_material = material
+    return obj

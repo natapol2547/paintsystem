@@ -1,11 +1,35 @@
 """Adds, moves and removes layers by rewiring links. The compiler and the panel follow from there."""
 from ..nodes import changes
+from ..nodes.base import PaintSystemBaseNode
+from ..nodes.channel_output import PaintSystemChannelOutputNode
 from ..nodes.common import BELOW, MASK, RESULT
 from ..nodes.folder import CONTENTS, PaintSystemFolderNode
 from . import images
-from .active import active_channel, active_layer, select
+from .active import active_channel, active_layer, select, select_channel
 from .arrange import arrange
-from .read import is_base, is_folder, layers, linked_node, mask_of, row_of, rows
+from .read import channel_outputs, is_base, is_folder, layers, linked_node, mask_of, row_of, rows
+
+
+def add_channel(tree, name):
+    """Add a channel with only a Base layer, and make it the active one."""
+    with changes.grouped():
+        channel = tree.nodes.new(PaintSystemChannelOutputNode.bl_idname)
+        channel.channel_name = name
+        base = tree.nodes.new(PaintSystemBaseNode.bl_idname)
+        base.label = "Base"
+        tree.links.new(base.outputs[RESULT], channel.inputs[RESULT])
+        arrange(tree)
+        select_channel(tree, channel)
+    return channel
+
+
+def remove_channel(tree, channel):
+    """Remove a channel and all its layers."""
+    with changes.grouped():
+        _delete(tree, [row.layer for row in rows(channel)])
+        tree.nodes.remove(channel)
+        arrange(tree)
+        select_channel(tree, next(iter(channel_outputs(tree)), None))
 
 
 def add_layer(tree, idname, name, **settings):
@@ -37,11 +61,7 @@ def remove_layer(tree, layer):
     neighbor = order[position + 1] if position + 1 < len(order) else order[position - 1] if position else None
     with changes.grouped():
         _take_out(tree, layer)
-        for node in _with_contents(layer):
-            mask = mask_of(node)
-            tree.nodes.remove(node)
-            if mask is not None and not mask.outputs[MASK].is_linked:
-                tree.nodes.remove(mask)
+        _delete(tree, _with_contents(layer))
         arrange(tree)
         select(tree, neighbor)
 
@@ -161,6 +181,15 @@ def _take_out(tree, layer):
             tree.links.new(source, slot)
     for link in list(below.links):
         tree.links.remove(link)
+
+
+def _delete(tree, layers_to_delete):
+    """Delete layer nodes, and masks that nothing else uses."""
+    for layer in layers_to_delete:
+        mask = mask_of(layer)
+        tree.nodes.remove(layer)
+        if mask is not None and not mask.outputs[MASK].is_linked:
+            tree.nodes.remove(mask)
 
 
 def _bottom_slot(folder):

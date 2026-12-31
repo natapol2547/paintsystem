@@ -32,6 +32,13 @@ def select(tree, node):
     changes.notify(tree)
 
 
+def select_channel(tree, channel):
+    """Show a channel in the panel, with its top layer active."""
+    tree.active_channel = channel.name if channel is not None else ""
+    top = next(iter(rows(channel)), None)
+    select(tree, top.layer if top is not None else None)
+
+
 def _get_index(tree):
     layer = active_layer(tree)
     return tree.nodes.find(layer.name) if layer is not None else -1
