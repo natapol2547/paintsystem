@@ -11,7 +11,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-from . import compiler, nodes, stack, ui
+from . import compiler, nodes, paint, stack, ui
 
 bl_info = {
     "name": "Paint System",
@@ -33,11 +33,13 @@ def register():
     nodes.register()
     stack.register()
     compiler.register()
+    paint.register()
     ui.register()
 
 
 def unregister():
     ui.unregister()
+    paint.unregister()
     compiler.unregister()
     stack.unregister()
     nodes.unregister()
