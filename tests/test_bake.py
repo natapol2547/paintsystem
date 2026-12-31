@@ -114,8 +114,8 @@ def test_remove_bake_brings_the_layers_back(plane):
 
 
 def test_data_channels_bake_without_color_conversion(plane):
-    setup.add_channel(plane.active_material, "Roughness")
     tree = find.paint_system_tree(plane.active_material)
+    setup.add_channel(tree, "Roughness")
     edit.add_layer(tree, SOLID, "Rough", color=(0.25, 0.25, 0.25, 1.0))
     assert pixel(start_bake(plane).bake_image) == (0.25, 0.25, 0.25, 1.0)
 

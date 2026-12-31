@@ -24,7 +24,7 @@ class PAINT_SYSTEM_OT_add_channel(Operator):
         if self.name not in find.available_channels(material):
             self.report({'ERROR'}, f'The material has no free "{self.name}" input')
             return {'CANCELLED'}
-        setup.add_channel(material, self.name)
+        setup.add_channel(current_tree(context), self.name)
         return {'FINISHED'}
 
 
@@ -46,7 +46,7 @@ class PAINT_SYSTEM_OT_remove_channel(Operator):
         return context.window_manager.invoke_confirm(self, event)
 
     def execute(self, context):
-        setup.remove_channel(mesh_object(context).active_material, active_channel(current_tree(context)))
+        setup.remove_channel(active_channel(current_tree(context)))
         return {'FINISHED'}
 
 

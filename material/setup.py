@@ -30,22 +30,29 @@ def ensure_tree(obj):
     return tree
 
 
-def add_channel(material, name):
-    edit.add_channel(find.paint_system_tree(material), name)
-    _connect_channel(material, name)
+def add_channel(tree, name):
+    """Add a channel to every material that shows the layers."""
+    edit.add_channel(tree, name)
+    for material in find.materials_using(tree):
+        _connect_channel(material, name)
 
 
-def remove_channel(material, channel):
-    """Remove a channel and its layers. The material gets back what it had before."""
+def remove_channel(channel):
+    """Remove a channel and its layers. The materials get back what they had before."""
+    tree = channel.id_data
     name = channel.channel_name
-    group = find.group_node(material)
-    shader = find.surface(material)
-    _disconnect(material, group, name)
-    if name == "Color":
-        _disconnect(material, group, COLOR_ALPHA)
-    edit.remove_channel(channel.id_data, channel)
-    if name == "Alpha" and shader is not None:
-        _connect_color_alpha(material, group, shader)
+    materials = find.materials_using(tree)
+    shaders = [find.surface(material) for material in materials]
+    for material in materials:
+        group = find.group_node(material)
+        _disconnect(material, group, name)
+        if name == "Color":
+            _disconnect(material, group, COLOR_ALPHA)
+    edit.remove_channel(tree, channel)
+    if name == "Alpha":
+        for material, shader in zip(materials, shaders):
+            if shader is not None:
+                _connect_color_alpha(material, find.group_node(material), shader)
 
 
 def remove(material):
@@ -111,6 +118,8 @@ def _ensure_material(obj):
 def _connect_channel(material, name):
     group = find.group_node(material)
     shader = find.surface(material)
+    if shader is None or name not in find.SURFACE_INPUTS[shader.bl_idname]:
+        return
     if name == "Alpha":  # takes the shader's Alpha over from the Color channel
         _disconnect(material, group, COLOR_ALPHA)
     _connect(material, group, name, shader.inputs[find.SURFACE_INPUTS[shader.bl_idname][name]])

@@ -133,20 +133,20 @@ def test_channels(cube):
     tree = setup.ensure_tree(cube)
     assert find.available_channels(material) == ["Metallic", "Roughness", "Alpha"]
 
-    setup.add_channel(material, "Roughness")
+    setup.add_channel(tree, "Roughness")
     assert active_channel(tree).channel_name == "Roughness"
     assert active_layer(tree) == rows(active_channel(tree))[0].layer
     assert find.available_channels(material) == ["Metallic", "Alpha"]
     assert tuple(find.group_node(material).inputs["Roughness"].default_value) == (0.25, 0.25, 0.25, 1.0)
     assert principled(material).inputs["Roughness"].is_linked
 
-    setup.remove_channel(material, active_channel(tree))
+    setup.remove_channel(active_channel(tree))
     assert active_channel(tree).channel_name == "Color"
     assert not principled(material).inputs["Roughness"].is_linked
     assert principled(material).inputs["Roughness"].default_value == 0.25
     assert len(tree.nodes) == 2
 
-    setup.add_channel(material, "Metallic")
+    setup.add_channel(tree, "Metallic")
     setup.remove(material)
     assert snapshot(material) == before
 
@@ -196,7 +196,7 @@ def test_an_alpha_channel_takes_over_from_the_color(cube, has_texture):
     tree = setup.ensure_tree(cube)
     with_color = snapshot(material)
 
-    setup.add_channel(material, "Alpha")
+    setup.add_channel(tree, "Alpha")
     group = find.group_node(material)
     assert alpha_source(material) == "Alpha"
     assert not group.inputs["Color Alpha"].is_linked
@@ -206,9 +206,9 @@ def test_an_alpha_channel_takes_over_from_the_color(cube, has_texture):
     else:
         assert group.inputs["Alpha"].default_value[0] == 0.75
 
-    setup.remove_channel(material, active_channel(tree))
+    setup.remove_channel(active_channel(tree))
     assert snapshot(material) == with_color
-    setup.add_channel(material, "Alpha")
+    setup.add_channel(tree, "Alpha")
     setup.remove(material)
     assert snapshot(material) == before
 
@@ -217,8 +217,8 @@ def test_removing_the_color_channel_restores_alpha(cube):
     material = cube.active_material
     principled(material).inputs["Alpha"].default_value = 0.75
     tree = setup.ensure_tree(cube)
-    setup.add_channel(material, "Roughness")
-    setup.remove_channel(material, channel_outputs(tree)[0])
+    setup.add_channel(tree, "Roughness")
+    setup.remove_channel(channel_outputs(tree)[0])
     assert not principled(material).inputs["Alpha"].is_linked
     assert principled(material).inputs["Alpha"].default_value == 0.75
 
@@ -256,6 +256,22 @@ def test_removing_from_one_of_two_materials_keeps_the_layers(cube):
     assert find.paint_system_tree(cube.active_material) == tree
 
 
+def test_channels_of_shared_layers(cube):
+    """A channel is added to every material that shows the layers, and gives each its own value back."""
+    first = cube.active_material
+    tree = setup.ensure_tree(cube)
+    second = first.copy()
+    principled(first).inputs["Roughness"].default_value = 0.25
+    principled(second).inputs["Roughness"].default_value = 0.75
+    before = [snapshot(material) for material in (first, second)]
+
+    setup.add_channel(tree, "Roughness")
+    for material in (first, second):
+        assert principled(material).inputs["Roughness"].links[0].from_node == find.group_node(material)
+    setup.remove_channel(active_channel(tree))
+    assert [snapshot(material) for material in (first, second)] == before
+
+
 def test_uv_map_is_made_only_when_missing(cube):
     assert ensure_uv_map(cube) == cube.data.uv_layers.active.name
     bpy.ops.mesh.primitive_cube_add()
@@ -277,7 +293,7 @@ def test_single_user_copy(cube):
     principled(original).inputs["Base Color"].default_value = (0.1, 0.2, 0.3, 1.0)
     principled(original).inputs["Alpha"].default_value = 0.75
     tree = setup.ensure_tree(cube)
-    setup.add_channel(original, "Roughness")
+    setup.add_channel(tree, "Roughness")
     layer = edit.add_layer(tree, "PaintSystemImageLayerNode", "Paint", image=images.new("Paint", 4, 4))
     material = original.copy()
     texture = material.node_tree.nodes.new("ShaderNodeTexImage")
