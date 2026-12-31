@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import bpy
 import numpy as np
 import pytest
@@ -66,15 +68,24 @@ def test_fill_with_the_brush_color(layer):
 
 @pytest.mark.parametrize("unified", [True, False])
 def test_the_brush_color_is_the_one_on_screen(unified):
-    bpy.ops.wm.read_factory_settings()
-    bpy.ops.object.mode_set(mode='TEXTURE_PAINT')
-    settings = bpy.context.tool_settings.image_paint
-    shared = getattr(settings, "unified_paint_settings", None) or bpy.context.tool_settings.unified_paint_settings
-    shared.use_unified_color = unified
-    owner = shared if unified or settings.brush is None else settings.brush
-    owner.color = (0.5, 0.5, 0.5)
-    expected = 0.735 if bpy.app.version >= (5, 0, 0) else 0.5
-    assert tuple(brush.color(bpy.context)) == pytest.approx([expected] * 3, abs=0.001)
+    tool = bpy.data.brushes.new("Brush", mode='TEXTURE_PAINT')
+    context = painting_with(tool)
+    shared = context.tool_settings.image_paint.unified_paint_settings
+    for switch in (tool, shared):
+        if "use_unified_color" in switch.bl_rna.properties:
+            switch.use_unified_color = unified
+            break
+    tool.color, shared.color = (0.5, 0.5, 0.5), (1.0, 1.0, 1.0)
+    gray = 0.735 if bpy.app.version >= (5, 0, 0) else 0.5
+    assert tuple(brush.color(context)) == pytest.approx([1.0 if unified else gray] * 3, abs=0.001)
+
+
+def painting_with(tool):
+    """A context with a brush, which bpy cannot choose without the brush assets of the full app."""
+    settings = bpy.context.tool_settings
+    shared = getattr(settings, "unified_paint_settings", None) or settings.image_paint.unified_paint_settings
+    return SimpleNamespace(tool_settings=SimpleNamespace(
+        image_paint=SimpleNamespace(brush=tool, unified_paint_settings=shared)))
 
 
 def test_locked_alpha_is_kept(layer):
