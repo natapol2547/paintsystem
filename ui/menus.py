@@ -2,10 +2,11 @@
 from bpy.types import Menu, Panel
 
 from ..material import find
+from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..operators.common import current_channel, current_layer, current_tree, mesh_object
 from ..stack import clipboard
 from ..stack.active import active_channel
-from ..stack.read import channel_outputs, is_folder, is_linked, mask_of
+from ..stack.read import channel_outputs, is_adjustment, is_folder, is_linked, source_of
 from .icons import icon
 
 
@@ -77,13 +78,9 @@ class PAINT_SYSTEM_MT_layer(Menu):
         layout.separator()
         layout.operator("paint_system.merge_layer", text="Merge Up", **icon("merge_up")).direction = 'UP'
         layout.operator("paint_system.merge_layer", text="Merge Down", **icon("merge_down")).direction = 'DOWN'
-        layout.operator("paint_system.convert_to_image", **icon("image"))
-        layout.separator()
-        layout.menu("PAINT_SYSTEM_MT_filters", icon='FILTER')
-        if layer is not None and mask_of(layer) is not None:
-            layout.operator("paint_system.remove_mask", icon='X')
-        else:
-            layout.operator("paint_system.add_mask", **icon("mask"))
+        source = source_of(layer) if layer is not None else None
+        if source is not None and source.bl_idname != PaintSystemImageLayerNode.bl_idname and not is_adjustment(layer):
+            layout.operator("paint_system.convert_to_image", **icon("image"))
 
 
 class PAINT_SYSTEM_MT_filters(Menu):

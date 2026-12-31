@@ -193,6 +193,13 @@ def test_warning_near_the_image_limit_of_eevee(cube):
     assert warning in layers()
 
 
+def test_only_what_is_no_image_yet_converts_to_one(cube):
+    ops.new_image_layer(size='CUSTOM', width=8, height=8)
+    assert "Convert to Image Layer" not in draw(bpy.types.PAINT_SYSTEM_MT_layer)
+    ops.new_solid_color_layer()
+    assert "Convert to Image Layer" in draw(bpy.types.PAINT_SYSTEM_MT_layer)
+
+
 def test_brush_and_color(cube):
     ops.new_image_layer(size='CUSTOM', width=8, height=8)
     assert "Brush" not in main()

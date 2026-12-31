@@ -399,6 +399,8 @@ def _draw_mask(layout, context, tree, layer):
         button = target.operator("paint_system.paint_target", text=name.title(), depress=tree.nodes.active == node)
         button.layer = layer.name
         button.target = name
+    if tree.nodes.active == mask:
+        header.menu("PAINT_SYSTEM_MT_filters", text="", icon='FILTER')
     if body is not None:
         _draw_image(body, context, mask)
         row = body.row(align=True)
