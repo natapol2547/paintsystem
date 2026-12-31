@@ -97,6 +97,7 @@ def test_every_kind_of_layer(cube):
         for width in (180, 300):
             assert "Layer Settings" in layers(width=width, open_panels=EVERY_PANEL)
         draw(bpy.types.PAINT_SYSTEM_MT_layer)
+        draw(bpy.types.PAINT_SYSTEM_MT_filters)
     select(tree(), None)
     layers()
 

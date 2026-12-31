@@ -338,6 +338,8 @@ def _draw_settings(layout, context, tree, layer):
     elif source.bl_idname == PaintSystemImageLayerNode.bl_idname:
         header, image = settings.panel("paint_system_image", default_closed=True)
         header.label(text="Image", **icon("image"))
+        if tree.nodes.active == layer:  # not its mask
+            header.menu("PAINT_SYSTEM_MT_filters")
         if image is not None:
             _draw_image(image, context, source)
     elif not is_folder(source):

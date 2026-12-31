@@ -79,10 +79,28 @@ class PAINT_SYSTEM_MT_layer(Menu):
         if layer is not None and is_folder(layer):
             layout.operator("paint_system.merge_folder", **icon("merge"))
         layout.separator()
+        layout.menu("PAINT_SYSTEM_MT_filters", icon='FILTER')
         if layer is not None and mask_of(layer) is not None:
             layout.operator("paint_system.remove_mask", icon='X')
         else:
             layout.operator("paint_system.add_mask", **icon("mask"))
+
+
+class PAINT_SYSTEM_MT_filters(Menu):
+    """Change the whole image of the active layer or mask"""
+    bl_label = "Filters"
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        layout.operator("paint_system.fill_image", icon='SNAP_FACE')
+        layout.operator("paint_system.clear_image", icon='X')
+        layout.separator()
+        layout.operator("paint_system.invert_image", icon='MOD_MASK')
+        layout.operator("paint_system.blur_image", icon='FILTER')
+        layout.operator("paint_system.sharpen_image", icon='SHARPCURVE')
+        layout.separator()
+        layout.operator("paint_system.resize_image", icon='CON_SIZELIMIT')
 
 
 class HeaderPopover:
@@ -160,6 +178,7 @@ classes = (
     PAINT_SYSTEM_MT_add_texture,
     PAINT_SYSTEM_MT_add_adjustment,
     PAINT_SYSTEM_MT_layer,
+    PAINT_SYSTEM_MT_filters,
     PAINT_SYSTEM_MT_bake,
     PAINT_SYSTEM_MT_add_channel,
     PAINT_SYSTEM_PT_material,

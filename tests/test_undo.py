@@ -8,7 +8,7 @@ from paint_system.material import find
 from paint_system.nodes import changes
 from paint_system.paint import undo
 from paint_system.stack.active import active_channel, active_layer
-from paint_system.stack.read import is_base, rows
+from paint_system.stack.read import is_base, rows, source_of
 
 ops = bpy.ops.paint_system
 UNDO = ('EXEC_DEFAULT', True)
@@ -29,13 +29,13 @@ def state():
 
 
 def painted(layer):
-    image = getattr(layer, "image", None)
+    image = getattr(source_of(layer), "image", None)
     return tuple(round(value) for value in image.pixels[:4]) if image is not None else None
 
 
 def stroke(channel="r"):
     """Change the active image the way a brush does, with an undo step that only records pixels."""
-    with bpy.context.temp_override(edit_image=active_layer(tree()).image):
+    with bpy.context.temp_override(edit_image=source_of(active_layer(tree())).image):
         bpy.ops.image.invert(*UNDO, **{f"invert_{channel}": True})
 
 
@@ -82,8 +82,10 @@ def painting(cube):
     lambda: ops.duplicate_layer(*UNDO),
     lambda: ops.bake_channel(*UNDO, **SIZE),
     lambda: ops.merge_layer(*UNDO, direction='DOWN'),
+    lambda: ops.fill_image(*UNDO, color=(1.0, 1.0, 1.0, 1.0)),
+    lambda: paste_linked(),
     lambda: ops.toggle_paint_mode(*UNDO),
-], ids=["opacity", "move", "remove", "new", "duplicate", "bake", "merge", "leave paint mode"])
+], ids=["opacity", "move", "remove", "new", "duplicate", "bake", "merge", "fill", "link", "leave paint mode"])
 def test_undo_an_edit_after_painting(painting, edit):
     stroke("r")
     ops.new_image_layer(*UNDO, **SIZE)
@@ -101,6 +103,24 @@ def test_undo_an_edit_after_painting(painting, edit):
     for expected in (states[1], states[2]):
         bpy.ops.ed.redo()
         assert state() == expected
+
+
+def test_undo_strokes_on_both_sides_of_a_filter(painting):
+    states = [state()]
+    for change in (stroke, lambda: ops.invert_image(*UNDO, alpha=True), lambda: stroke("g"), lambda: stroke("a")):
+        change()
+        states.append(state())
+    for expected in states[-2::-1]:
+        bpy.ops.ed.undo()
+        assert state() == expected
+    for expected in states[1:]:
+        bpy.ops.ed.redo()
+        assert state() == expected
+
+
+def paste_linked():
+    ops.copy_layer()
+    ops.paste_linked_layers(*UNDO)
 
 
 def hide():

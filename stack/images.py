@@ -24,6 +24,38 @@ def replace(old, new):
     new.name = name
 
 
+def read(image):
+    """The pixels as rows of RGBA, with colors that are not multiplied by alpha."""
+    width, height = image.size
+    pixels = np.empty((height, width, 4), dtype=np.float32)
+    image.pixels.foreach_get(pixels.ravel())
+    if image.is_float:  # Blender keeps these multiplied
+        np.divide(pixels[..., :3], pixels[..., 3:], out=pixels[..., :3], where=pixels[..., 3:] > 0.0)
+    return pixels
+
+
+def rewrite(image, pixels, size=None):
+    """Put a changed copy of an image everywhere the image is used, scaled to `size` if given.
+
+    Undo does not bring back pixels that were written over, or an image that was removed before its strokes were
+    saved. So the old image stays, without users, until the file is closed. Redo needs the new one to be packed.
+    They keep different names, because Blender 5.1 and 5.2 undo strokes by the name of the image.
+    """
+    changed = image.copy()
+    height, width = pixels.shape[:2]
+    if tuple(changed.size) != (width, height):
+        changed.scale(width, height)
+    if image.is_float:
+        pixels = pixels.copy()
+        pixels[..., :3] *= pixels[..., 3:]
+    changed.pixels.foreach_set(pixels.ravel())
+    if size is not None:
+        changed.scale(*size)
+    changed.pack()
+    image.user_remap(changed)
+    return changed
+
+
 def export(image, path):
     """Save a PNG copy. Saving the image itself would make it use the new file from then on."""
     copy = duplicate(image)
