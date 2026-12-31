@@ -122,7 +122,7 @@ class PAINT_SYSTEM_OT_export_bake(NeedsBake, Operator):
 class PAINT_SYSTEM_OT_export_all_bakes(Operator):
     """Save a copy of every baked image to a folder. Files with the same name are replaced"""
     bl_idname = "paint_system.export_all_bakes"
-    bl_label = "Export All Baked Images"
+    bl_label = "Export All Channels"
 
     directory: StringProperty(subtype='DIR_PATH', options={'SKIP_SAVE'})
     filter_folder: BoolProperty(default=True, options={'HIDDEN'})

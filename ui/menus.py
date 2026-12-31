@@ -86,7 +86,7 @@ class PAINT_SYSTEM_MT_bake(Menu):
         layout.operator("paint_system.bake_all_channels", **icon("channels"))
         layout.separator()
         layout.operator("paint_system.export_bake", text=f"Export {channel.channel_name}", icon='EXPORT')
-        layout.operator("paint_system.export_all_bakes", text="Export All Channels", icon='EXPORT')
+        layout.operator("paint_system.export_all_bakes", icon='EXPORT')
 
 
 class PAINT_SYSTEM_MT_add_channel(Menu):

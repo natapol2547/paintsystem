@@ -211,7 +211,7 @@ def _draw_start(layout, context):
 def _draw_bake(layout, channel):
     """The switch between the baked image and the layers."""
     row = layout.row(align=True)
-    row.scale_y = BUTTON
+    row.scale_x = row.scale_y = BUTTON
     row.prop(channel, "use_bake", toggle=True, icon='TEXTURE_DATA')
     row.operator_context = 'INVOKE_REGION_WIN'
     row.operator("paint_system.bake_channel", text="", icon='FILE_REFRESH')
@@ -221,7 +221,7 @@ def _draw_bake(layout, channel):
         image = channel.bake_image
         box.label(text=image.name, **_image_icon(box, image))
         box.label(text="{} x {} pixels".format(*image.size), icon='BLANK1')
-        box.label(text="Turn it off to change the layers", icon='INFO')
+        box.label(text="Turn off to edit layers", icon='INFO')
 
 
 def _draw_blending(layout, context, layer):
