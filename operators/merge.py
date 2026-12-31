@@ -11,13 +11,10 @@ from .common import EditsLayer, current_channel, current_layer, mesh_object
 class MergesLayers(EditsLayer):
     """For operators that turn layers into one image layer."""
 
-    def merge(self, context, merged):
-        problem = merge.problem(merged) if merged is not None else "There is no layer to merge with"
-        if problem is not None:
-            self.report({'ERROR'}, problem)
-            return {'CANCELLED'}
+    def execute(self, context):
         obj = mesh_object(context)
         try:
+            merged = self.layers(context)
             with wait_cursor(context):
                 merge.merge(obj.active_material, merged, merge.uv_map_of(merged) or ensure_uv_map(obj))
         except (RuntimeError, ValueError) as error:
@@ -40,8 +37,8 @@ class PAINT_SYSTEM_OT_merge_layer(MergesLayers, Operator):
     def poll_layer(cls, context, layer):
         return can_bake(cls, context)
 
-    def execute(self, context):
-        return self.merge(context, merge.pair(current_channel(context), current_layer(context), self.direction))
+    def layers(self, context):
+        return merge.pair(current_channel(context), current_layer(context), self.direction)
 
 
 class PAINT_SYSTEM_OT_merge_folder(MergesLayers, Operator):
@@ -56,8 +53,8 @@ class PAINT_SYSTEM_OT_merge_folder(MergesLayers, Operator):
             return False
         return can_bake(cls, context)
 
-    def execute(self, context):
-        return self.merge(context, [current_layer(context)])
+    def layers(self, context):
+        return [current_layer(context)]
 
 
 classes = (PAINT_SYSTEM_OT_merge_layer, PAINT_SYSTEM_OT_merge_folder)

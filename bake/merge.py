@@ -16,28 +16,32 @@ DEFAULT_SIZE = (2048, 2048)
 
 
 def pair(channel, layer, direction):
-    """The two layers to merge, top first, or None at the end of the stack."""
-    if direction == 'DOWN':
-        below = linked_node(layer.inputs[BELOW])
-        return [layer, below] if below is not None and not is_base(below) else None
-    slot = row_of(channel, layer).slot
-    return [slot.node, layer] if slot.name == BELOW else None
+    """The two layers to merge, top first."""
+    if direction == 'UP':
+        slot = row_of(channel, layer).slot
+        if slot.name != BELOW:
+            raise ValueError("There is no layer above to merge with")
+        return [slot.node, layer]
+    below = linked_node(layer.inputs[BELOW])
+    if below is None:
+        raise ValueError("There is no layer below to merge with")
+    if is_base(below):
+        raise ValueError("The Base layer comes from the material, so nothing can be merged into it")
+    return [layer, below]
 
 
-def problem(merged):
-    """Why these layers cannot be merged, or None."""
+def _check(merged):
     bottom = merged[-1]
     if any(layer.mute for layer in merged):
-        return "Show the hidden layer first"
+        raise ValueError("Show the hidden layer first")
     if any(layer.lock for layer in merged):
-        return "One of the layers is locked"
+        raise ValueError("One of the layers is locked")
     if is_adjustment(bottom):
-        return "An adjustment layer has no paint to merge into"
+        raise ValueError("An adjustment layer has no paint to merge into")
     if bottom.clip and not all(layer.clip for layer in merged):
-        return "Only one of the layers is clipped"
+        raise ValueError("Only one of the layers is clipped")
     if not merged[0].clip and len(merged) > 1 and _has_clipped_layers(merged[0]):
-        return "Merge the layers that are clipped to this one first"
-    return None
+        raise ValueError("Merge the layers that are clipped to this one first")
 
 
 def merge(material, merged, uv_map):
@@ -45,6 +49,7 @@ def merge(material, merged, uv_map):
 
     It keeps the blend mode of the lowest one. Opacity, masks and the other blend modes become paint.
     """
+    _check(merged)
     tree = find.paint_system_tree(material)
     channel = active_channel(tree)
     bottom = merged[-1]

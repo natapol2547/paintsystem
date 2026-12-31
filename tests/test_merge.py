@@ -165,8 +165,8 @@ def test_merges_that_would_change_the_look(tree, change, message):
 
 def test_nothing_to_merge_with(tree):
     edit.add_layer(tree, SOLID, "Only")
-    for direction in ('UP', 'DOWN'):
-        with pytest.raises(RuntimeError, match="no layer to merge with"):
+    for direction, message in (('UP', "no layer above"), ('DOWN', "Base layer")):
+        with pytest.raises(RuntimeError, match=message):
             ops.merge_layer(direction=direction)
 
 
