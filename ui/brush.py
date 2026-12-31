@@ -35,16 +35,15 @@ def draw_color(layout, context):
         return
     header, body = layout.panel("paint_system_color", default_closed=False)
     header.label(text="Color", **icon("color"))
-    swatches = header.row(align=True)
-    pair = swatches.row(align=True)
-    pair.ui_units_x = 3.0
-    UnifiedPaintPanel.prop_unified_color(pair, context, brush, "color", text="")
-    UnifiedPaintPanel.prop_unified_color(pair, context, brush, "secondary_color", text="")
-    swatches.operator("paint.brush_colors_flip", text="", icon='FILE_REFRESH')
     color_window.draw_toggle(header, context)
     if body is None:
         return
-    UnifiedPaintPanel.prop_unified_color_picker(body.row(), context, brush, "color", value_slider=True)
+    column = body.column()
+    UnifiedPaintPanel.prop_unified_color_picker(column.row(), context, brush, "color", value_slider=True)
+    swatches = column.row(align=True)
+    UnifiedPaintPanel.prop_unified_color(swatches, context, brush, "color", text="")
+    UnifiedPaintPanel.prop_unified_color(swatches, context, brush, "secondary_color", text="")
+    swatches.operator("paint.brush_colors_flip", text="", icon='FILE_REFRESH')
     header, history = body.panel("paint_system_color_history", default_closed=True)
     header.label(text="Color History")
     if history is not None:
