@@ -3,6 +3,7 @@ from bpy.types import Menu, Panel
 
 from ..material import find
 from ..operators.common import current_channel, current_layer, current_tree, mesh_object
+from ..stack import clipboard
 from ..stack.active import active_channel
 from ..stack.read import channel_outputs, is_folder, mask_of
 from .icons import icon
@@ -28,6 +29,9 @@ class PAINT_SYSTEM_MT_add_layer(Menu):
         layout.menu("PAINT_SYSTEM_MT_add_adjustment", **icon("type_adjustment"))
         layout.separator()
         layout.operator("paint_system.new_node_group_layer", **icon("type_node_group"))
+        if clipboard.copied_layers():
+            layout.separator()
+            layout.operator("paint_system.paste_layers", icon='PASTEDOWN')
 
 
 class PAINT_SYSTEM_MT_add_gradient(Menu):
@@ -59,6 +63,9 @@ class PAINT_SYSTEM_MT_layer(Menu):
         layout.operator_context = 'INVOKE_REGION_WIN'
         layer = current_layer(context)
         layout.operator("paint_system.duplicate_layer", **icon("duplicate"))
+        layout.operator("paint_system.copy_layer", icon='COPYDOWN')
+        layout.operator("paint_system.copy_all_layers", icon='COPYDOWN')
+        layout.operator("paint_system.paste_layers", icon='PASTEDOWN')
         layout.separator()
         layout.operator("paint_system.group_layer", **icon("folder_plus"))
         if layer is not None and is_folder(layer):

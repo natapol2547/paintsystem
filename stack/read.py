@@ -107,6 +107,12 @@ def with_contents(layer):
     return found
 
 
+def with_masks(layers):
+    """Layers with everything in them, and their masks."""
+    found = [node for layer in layers for inner in with_contents(layer) for node in (inner, mask_of(inner))]
+    return [node for node in found if node is not None]
+
+
 def blend_mode_as_one(layer):
     """The blend mode of a layer that is blended as one. A folder treated that way has no Pass Through."""
     return 'MIX' if layer.blend_mode == PASS_THROUGH else layer.blend_mode

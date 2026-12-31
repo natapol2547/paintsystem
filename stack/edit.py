@@ -34,15 +34,8 @@ def remove_channel(tree, channel):
 
 def add_layer(tree, idname, name, **settings):
     """Add a layer above the active one, or at the top of the active folder if it is open."""
-    channel = active_channel(tree)
-    active = active_layer(tree)
-    if active is None:
-        slot = channel.inputs[RESULT]
-    elif is_folder(active) and active.expanded:
-        slot = active.inputs[CONTENTS]
-    else:
-        slot = row_of(channel, active).slot
     with changes.grouped():
+        slot = _slot_for_new(tree)
         layer = _new_node(tree, idname, name, settings)
         _insert(tree, layer, slot)
         arrange(tree)
@@ -86,6 +79,18 @@ def duplicate_layer(tree, layer):
         arrange(tree)
         select(tree, copy)
     return copy
+
+
+def paste_layers(tree, copied):
+    """Put copies of layers, given top first, where a new layer would go. They can come from another tree."""
+    with changes.grouped():
+        slot = _slot_for_new(tree, copied)
+        copies = [_copy(tree, layer) for layer in copied]
+        for copy in reversed(copies):
+            _insert(tree, copy, slot)
+        arrange(tree)
+        select(tree, copies[0])
+    return copies
 
 
 def group_layer(tree, layer, name="Folder"):
@@ -168,6 +173,17 @@ def remove_mask(tree, layer):
         if mask is not None and not mask.outputs[MASK].is_linked:
             tree.nodes.remove(mask)
         select(tree, layer)
+
+
+def _slot_for_new(tree, copied=()):
+    """The input for a new layer. A folder is not pasted into itself."""
+    channel = active_channel(tree)
+    active = active_layer(tree)
+    if active is None:
+        return channel.inputs[RESULT]
+    if is_folder(active) and active.expanded and active not in copied:
+        return active.inputs[CONTENTS]
+    return row_of(channel, active).slot
 
 
 def _new_node(tree, idname, name, settings):
