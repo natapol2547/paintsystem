@@ -231,6 +231,23 @@ def test_emission_shows_only_where_it_is_painted(cube, strength):
     assert snapshot(material) == before
 
 
+def test_emission_after_the_shader_was_replaced(cube):
+    material = cube.active_material
+    tree = setup.ensure_tree(cube)
+    setup.add_channel(tree, "Emission")
+    nodes = material.node_tree.nodes
+    shader = principled(material)
+    group = find.group_node(material)
+    diffuse = nodes.new("ShaderNodeBsdfDiffuse")
+    material.node_tree.links.new(group.outputs["Color"], diffuse.inputs["Color"])
+    material.node_tree.links.new(group.outputs["Emission"], diffuse.inputs["Roughness"])
+    material.node_tree.links.new(diffuse.outputs[0], node_of(material, "ShaderNodeOutputMaterial").inputs["Surface"])
+    nodes.remove(shader)
+    assert find.strength_inputs(material, "Emission") == []
+    setup.remove(material)
+    assert find.group_node(material) is None
+
+
 def alpha_source(material):
     """The socket of the Paint System group that drives the shader's Alpha, or None."""
     link = next(iter(principled(material).inputs["Alpha"].links), None)

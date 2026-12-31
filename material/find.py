@@ -125,8 +125,9 @@ def strength_inputs(material, channel_name):
     node = normal_node(material, channel_name)
     if node is not None:
         return [node.inputs[name] for name in ("Strength", "Distance") if name in node.inputs]
-    if channel_name == "Emission":
-        return [surface(material).inputs["Emission Strength"]] if surface(material) is not None else []
+    shader = surface(material)
+    if channel_name == "Emission" and shader is not None and "Emission Strength" in shader.inputs:
+        return [shader.inputs["Emission Strength"]]
     return []
 
 

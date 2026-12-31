@@ -146,8 +146,9 @@ def _disconnect_channel(material, name):
         _disconnect(material, group, COLOR_ALPHA)
     elif name == "Emission" and EMISSION in group:
         for shader in targets:
-            shader.inputs["Emission Strength"].default_value = 0.0
-            shader.inputs["Emission Color"].default_value = group[EMISSION]
+            if "Emission Strength" in shader.inputs:
+                shader.inputs["Emission Strength"].default_value = 0.0
+                shader.inputs["Emission Color"].default_value = group[EMISSION]
         del group[EMISSION]
     if normal_node is not None and MADE in normal_node:
         _take_out(material, normal_node)
