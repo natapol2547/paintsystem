@@ -12,7 +12,7 @@ from paint_system.ui import icons
 ops = bpy.ops.paint_system
 EVERY_PANEL = (
     "paint_system_brush", "paint_system_brush_advanced", "paint_system_palette",
-    "paint_system_image", "paint_system_mask")
+    "paint_system_color_history", "paint_system_image", "paint_system_mask")
 
 
 def tree():
@@ -200,7 +200,7 @@ def test_brush_and_color(cube):
     shown = main(open_panels=EVERY_PANEL)
     assert "Brush" in shown
     if bpy.context.tool_settings.image_paint.brush is not None:  # only in Blender 4.2, without the full app
-        assert "Color Palette" in shown
+        assert "Color Palette" in shown and "Color History" in shown
         assert {"color", "size", "strength"} <= set(draw(bpy.types.PAINT_SYSTEM_PT_paint_menu))
 
 

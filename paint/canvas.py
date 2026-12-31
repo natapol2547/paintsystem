@@ -8,7 +8,7 @@ from ..material import find
 from ..nodes import changes
 from ..stack.active import active_channel, active_layer
 from ..stack.read import is_base, source_of
-from . import undo
+from . import history, undo
 
 
 class Canvas(NamedTuple):
@@ -44,6 +44,7 @@ def sync():
     if find.paint_system_tree(obj.active_material) is None:
         return
     canvas = canvas_of(obj.active_material)
+    history.prepare(bpy.context.scene)
     undo.follow(obj.mode, canvas.image)
     settings = bpy.context.scene.tool_settings.image_paint
     _assign(settings, "mode", 'IMAGE')
