@@ -32,6 +32,7 @@ _pixels = {}  # what each painted image looks like now, by session_uid
 _images = {}  # the state of those images before the undo
 _file = None  # and the state of the file
 _node_properties = object()  # owns the subscriptions to the eye and the name of a layer
+_names_and_eyes = {}  # of the layers of each tree, as last recorded
 
 
 def follow(mode, image):
@@ -84,15 +85,21 @@ def _after(*_args):
             if before is not None and _has_lost_strokes(before, _image_state(image)):
                 _restore(image, _pixels[image.session_uid])
     _images.clear()
+    for tree in filter(is_paint_system_tree, bpy.data.node_groups):
+        _names_and_eyes[tree.session_uid] = _get_names_and_eyes(tree)
 
 
 def _file_state():
     """Everything that is likely to change while painting, to tell a step over a change from one over a stroke."""
     trees = [
-        (tree.session_uid, tree.change_count, [(node.label, node.mute) for node in tree.nodes])
-        for tree in bpy.data.node_groups if is_paint_system_tree(tree)]
+        (tree.session_uid, tree.change_count, _get_names_and_eyes(tree))
+        for tree in filter(is_paint_system_tree, bpy.data.node_groups)]
     images = sum(image.type in {'IMAGE', 'UV_TEST'} and image.library is None for image in bpy.data.images)
     return bpy.context.mode, trees, images, _shader_values()
+
+
+def _get_names_and_eyes(tree):
+    return [(node.label, node.mute) for node in tree.nodes]
 
 
 def _shader_values():
@@ -126,6 +133,7 @@ def _on_tree_change(tree):
     if changes.cause == 'LATE':
         return
     tree.change_count += 1
+    _names_and_eyes[tree.session_uid] = _get_names_and_eyes(tree)
     _record_whole_file()
     _stop_waiting()
     if changes.cause == 'PROPERTY' and _skips_changes():
@@ -133,10 +141,13 @@ def _on_tree_change(tree):
 
 
 def _on_node_property():
-    """The eye and the name of a layer are Blender's own properties, so they do not come with an update."""
+    """The eye and the name of a layer are Blender's own properties, so they do not come with an update.
+
+    Blender also calls this after an operator has set them, which is not a new change.
+    """
     obj = bpy.context.view_layer.objects.active
     tree = find.paint_system_tree(obj.active_material) if obj is not None else None
-    if tree is not None:
+    if tree is not None and _names_and_eyes.get(tree.session_uid) != _get_names_and_eyes(tree):
         with changes.caused_by('PROPERTY'):
             _on_tree_change(tree)
 
@@ -173,6 +184,7 @@ def _forget(*_args):
     global _mode, _canvas
     _mode = _canvas = None
     _pixels.clear()
+    _names_and_eyes.clear()
     _stop_waiting()
 
 

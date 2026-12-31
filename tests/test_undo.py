@@ -48,8 +48,10 @@ def finish_property():
 
 
 def run_timers():
-    """Blender's timers do not run in tests."""
+    """What Blender does between two events. Its timers and its message bus do not run in tests."""
     changes.flush_late()
+    if undo.SKIPS_CHANGES:
+        undo._on_node_property()
     if undo._stop_waiting():
         undo._record_property()
 
@@ -151,6 +153,18 @@ def test_undo_a_change_that_is_not_made_by_an_operator_of_ours(painting, change)
     for expected in states[::-1]:
         bpy.ops.ed.undo()
         assert state() == expected
+
+
+def test_clicking_the_active_layer_is_not_a_change(painting):
+    layer = active_layer(tree())
+    count = tree().change_count
+    tree().active_layer_index = tree().nodes.find(layer.name)
+    assert tree().change_count == count
+
+    ops.add_mask(**SIZE)
+    assert tree().nodes.active != layer
+    tree().active_layer_index = tree().nodes.find(layer.name)
+    assert tree().nodes.active == layer
 
 
 @pytest.mark.parametrize("seed", range(6))

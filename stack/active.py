@@ -45,7 +45,7 @@ def _get_index(tree):
 
 
 def _set_index(tree, index):
-    if 0 <= index < len(tree.nodes):
+    if 0 <= index < len(tree.nodes) and tree.nodes[index] != tree.nodes.active:
         with changes.caused_by('PROPERTY'):
             select(tree, tree.nodes[index])
 
