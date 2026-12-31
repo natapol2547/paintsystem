@@ -94,6 +94,8 @@ class PAINT_SYSTEM_OT_open_image_layer(AddsLayer, ImportHelper, Operator):
         tree = self.tree(context)
         if tree is None:
             return {'CANCELLED'}
+        if is_data(active_channel(tree)) and image.users == 0:
+            image.colorspace_settings.name = 'Non-Color'
         edit.add_layer(
             tree, PaintSystemImageLayerNode.bl_idname, Path(self.filepath).stem, image=image,
             uv_map=ensure_uv_map(mesh_object(context)))

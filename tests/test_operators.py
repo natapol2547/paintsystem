@@ -2,6 +2,7 @@ import bpy
 import pytest
 
 from paint_system.material import find
+from paint_system.stack import images
 from paint_system.stack.active import active_channel, active_layer
 from paint_system.stack.read import mask_of, rows
 
@@ -58,9 +59,19 @@ def test_open_image(cube, tmp_path):
     image.save()
     ops.open_image_layer(filepath=image.filepath_raw)
     assert labels() == ["picture", "Base"]
+    assert not active_layer(tree()).image.colorspace_settings.is_data
     with pytest.raises(RuntimeError):
         ops.open_image_layer(filepath=str(tmp_path / "missing.png"))
     assert labels() == ["picture", "Base"]
+
+
+def test_open_an_image_that_holds_numbers(cube, tmp_path):
+    ops.new_solid_color_layer()
+    ops.add_channel(name="Roughness")
+    path = tmp_path / "roughness.png"
+    images.export(images.new("Roughness", 8, 8), path)
+    ops.open_image_layer(filepath=str(path))
+    assert active_layer(tree()).image.colorspace_settings.is_data
 
 
 def test_locked_and_base_layers_are_protected(cube):
