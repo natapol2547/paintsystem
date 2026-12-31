@@ -385,3 +385,111 @@ def test_appending_a_material_brings_its_tree(tree, tmp_path):
     tree = bpy.data.node_groups["Painting"]
     group, = [node.node_tree for node in loaded.materials[0].node_tree.nodes if node.type == 'GROUP']
     assert tree.shader_group == group
+
+
+def folder(tree, contents, *below, **settings):
+    """A folder holding `contents` above the `below` layers, both bottom to top."""
+    nodes = stack(tree, *below, ("PaintSystemFolderNode", settings))
+    with changes.grouped():
+        slot = nodes[-1].inputs["Contents"]
+        for idname, values in reversed(contents):
+            layer = tree.nodes.new(idname)
+            for name, value in values.items():
+                setattr(layer, name, value)
+            tree.links.new(layer.outputs["Result"], slot)
+            slot = layer.inputs["Below"]
+    return nodes[-1]
+
+
+def mask(tree, layer, value, **settings):
+    image = bpy.data.images.new("Mask", 4, 4, is_data=True)
+    image.generated_color = (value, value, value, 1.0)
+    with changes.grouped():
+        node = tree.nodes.new("PaintSystemImageMaskNode")
+        node.image = image
+        for name, setting in settings.items():
+            setattr(node, name, setting)
+        tree.links.new(node.outputs["Mask"], layer.inputs["Mask"])
+    return node
+
+
+def test_clipped_layer_shows_only_on_the_layer_below(tree, render):
+    stack(tree, solid(RED), solid(GRAY, opacity=1.0), solid(GREEN, clip=True))
+    assert render() == GREEN[:3]
+    tree.nodes["Solid Color.001"].opacity = 0.25
+    assert render() == (0.75, 0.25, 0.0)
+
+
+def test_clipped_layer_keeps_the_alpha_of_the_layer_below(tree, render):
+    stack(tree, solid((1.0, 0.0, 0.0, 0.5)), solid(GREEN, clip=True, opacity=0.5))
+    assert render("Color Alpha") == (0.5, 0.5, 0.5)
+    assert render("Color") == (0.5, 0.5, 0.0)
+
+
+def test_hiding_a_layer_hides_the_ones_clipped_to_it(tree, render):
+    nodes = stack(tree, solid(RED), solid(GRAY), solid(GREEN, clip=True))
+    nodes[1].mute = True
+    assert render() == RED[:3]
+
+
+def test_clip_at_the_bottom_of_a_stack_does_nothing(tree, render):
+    stack(tree, solid(GREEN, clip=True))
+    assert render() == GREEN[:3]
+
+
+def test_pass_through_folder_blends_with_the_layers_below(tree, render):
+    folder(tree, [solid(GRAY, blend_mode='MULTIPLY')], solid(GRAY))
+    assert render() == (0.25, 0.25, 0.25)
+
+
+def test_normal_folder_blends_as_one_layer(tree, render):
+    folder(tree, [solid(GRAY, blend_mode='MULTIPLY')], solid(RED), blend_mode='MIX')
+    assert render() == GRAY[:3]
+
+
+@pytest.mark.parametrize("mode", ['PASS_THROUGH', 'MIX'])
+def test_folder_opacity_and_mask(tree, render, mode):
+    node = folder(tree, [solid(RED), solid(GREEN)], solid(RED), blend_mode=mode, opacity=0.5)
+    assert render() == (0.5, 0.5, 0.0)
+    mask(tree, node, 0.5)
+    assert render() == (0.75, 0.25, 0.0)
+
+
+def test_empty_folder_shows_nothing(tree, render):
+    folder(tree, [], solid(RED), blend_mode='MIX')
+    assert render() == RED[:3]
+
+
+def test_layer_clipped_to_a_folder(tree, render):
+    node = folder(tree, [solid((1.0, 0.0, 0.0, 0.5))], solid(GRAY))
+    output = next(n for n in tree.nodes if n.bl_idname == "PaintSystemChannelOutputNode")
+    with changes.grouped():
+        layer = tree.nodes.new("PaintSystemSolidColorLayerNode")
+        layer.color = GREEN
+        layer.clip = True
+        tree.links.new(node.outputs["Result"], layer.inputs["Below"])
+        tree.links.new(layer.outputs["Result"], output.inputs["Result"])
+    assert render() == (0.25, 0.75, 0.25)
+
+
+@pytest.mark.parametrize("settings, expected", [
+    ({}, (0.75, 0.25, 0.0)),
+    ({"invert": True}, (0.25, 0.75, 0.0)),
+])
+def test_mask(tree, render, settings, expected):
+    _bottom, top = stack(tree, solid(RED), solid(GREEN))
+    mask(tree, top, 0.25, **settings)
+    assert render() == expected
+
+
+def test_muted_mask_is_ignored(tree, render):
+    _bottom, top = stack(tree, solid(RED), solid(GREEN))
+    mask(tree, top, 0.0).mute = True
+    assert render() == GREEN[:3]
+
+
+def test_one_mask_on_two_layers(tree, render):
+    bottom, top = stack(tree, solid(RED), solid(GREEN))
+    shared = mask(tree, top, 0.5)
+    tree.links.new(shared.outputs["Mask"], bottom.inputs["Mask"])
+    assert render("Color Alpha") == (0.75, 0.75, 0.75)

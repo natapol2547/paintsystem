@@ -23,9 +23,16 @@ def compile_tree(tree):
         nodes[GROUP_INPUT][OWNER] = tree
 
 
+def tree_of(group):
+    """The Paint System tree a shader group was made from, or None."""
+    if group is None:
+        return None
+    return next((node[OWNER] for node in group.nodes if OWNER in node), None)
+
+
 def _belongs_to_another_tree(tree):
     """True for a duplicated tree, which still points at the original's group."""
-    owner = next((node[OWNER] for node in tree.shader_group.nodes if OWNER in node), None)
+    owner = tree_of(tree.shader_group)
     return owner is not None and owner != tree and owner.shader_group == tree.shader_group
 
 

@@ -1,4 +1,18 @@
-from ..nodes.common import BELOW, RESULT
+"""Reads the layer stack from the links of a tree."""
+from typing import Any, NamedTuple
+
+from ..nodes.base import PaintSystemBaseNode
+from ..nodes.channel_output import PaintSystemChannelOutputNode
+from ..nodes.common import BELOW, MASK, RESULT
+from ..nodes.folder import CONTENTS, PaintSystemFolderNode
+
+
+class Row(NamedTuple):
+    """One layer as the panel shows it."""
+    layer: Any
+    slot: Any  # the input this layer is plugged into
+    folder: Any  # the folder it is in, or None
+    depth: int
 
 
 def linked_node(socket):
@@ -18,16 +32,58 @@ def linked_node(socket):
     return None
 
 
-def layers(channel_output):
-    """The nodes of a channel's stack, top layer first."""
+def layers(slot):
+    """The layers stacked on an input, top first."""
+    return [layer for layer, _slot in _walk(slot)]
+
+
+def _walk(slot):
     found = []
-    node = linked_node(channel_output.inputs[RESULT])
-    while node is not None and node not in found:
+    while slot is not None:
+        node = linked_node(slot)
+        if node is None or node in found:
+            return
         found.append(node)
-        below = node.inputs.get(BELOW)
-        node = linked_node(below) if below is not None else None
+        yield node, slot
+        slot = node.inputs.get(BELOW)
+
+
+def rows(channel):
+    """Every layer of a channel, in the order the panel lists them: a folder, then its contents."""
+    found = []
+    seen = set()
+
+    def add(slot, folder, depth):
+        for layer, layer_slot in _walk(slot):
+            if layer.name in seen:
+                return
+            seen.add(layer.name)
+            found.append(Row(layer, layer_slot, folder, depth))
+            if is_folder(layer):
+                add(layer.inputs[CONTENTS], layer, depth + 1)
+
+    if channel is not None:
+        add(channel.inputs[RESULT], None, 0)
     return found
 
 
+def row_of(channel, layer):
+    return next((row for row in rows(channel) if row.layer == layer), None)
+
+
 def channel_outputs(tree):
-    return [node for node in tree.nodes if node.bl_idname == "PaintSystemChannelOutputNode"]
+    return [node for node in tree.nodes if node.bl_idname == PaintSystemChannelOutputNode.bl_idname]
+
+
+def mask_of(layer):
+    """The mask node of a layer, or None."""
+    socket = layer.inputs.get(MASK)
+    return linked_node(socket) if socket is not None else None
+
+
+def is_folder(node):
+    return node.bl_idname == PaintSystemFolderNode.bl_idname
+
+
+def is_base(node):
+    return node.bl_idname == PaintSystemBaseNode.bl_idname

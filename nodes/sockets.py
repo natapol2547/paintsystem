@@ -14,4 +14,17 @@ class PaintSystemLayerSocket(NodeSocket):
         return (0.78, 0.78, 0.16, 1.0)
 
 
-classes = (PaintSystemLayerSocket,)
+class PaintSystemMaskSocket(NodeSocket):
+    """How much of a layer shows, from 0 to 1."""
+    bl_idname = "PaintSystemMaskSocket"
+    bl_label = "Mask"
+
+    def draw(self, context, layout, node, text):
+        layout.label(text=text)
+
+    @classmethod
+    def draw_color_simple(cls):
+        return (0.63, 0.63, 0.63, 1.0)
+
+
+classes = (PaintSystemLayerSocket, PaintSystemMaskSocket)

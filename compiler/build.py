@@ -1,11 +1,17 @@
 """Turns a Paint System tree into a plan for its shader node group."""
-from ..nodes.base import PaintSystemBaseNode
-from ..stack.read import channel_outputs, layers
-from .blend import CLEAR, add_blend
+from ..nodes.common import RESULT
+from ..nodes.folder import CONTENTS, PASS_THROUGH
 from ..nodes.plan import GROUP_INPUT, GROUP_OUTPUT, LayerColor, Output, Plan
+from ..stack.read import channel_outputs, is_base, is_folder, layers, mask_of
+from .blend import CLEAR, add_blend, add_clipped, add_fade
 
-COLUMN = 480.0
+COLUMN = 300.0
 ROW = -600.0
+
+
+def socket_key(channel, part, in_out):
+    """The key of a channel's "color" or "alpha" socket on the shader group."""
+    return f"{channel.name}/{part}/{in_out.lower()}"
 
 
 def build_plan(tree):
@@ -13,48 +19,116 @@ def build_plan(tree):
     plan.add_node(GROUP_INPUT, "NodeGroupInput", location=(-300.0, 0.0))
     results = {}
     width = 0.0
-    for row, channel in enumerate(channel_outputs(tree)):
-        key = channel.name
-        color, alpha = f"{key}/color", f"{key}/alpha"
-        name = channel.channel_name
-        for in_out in ('OUTPUT', 'INPUT'):
-            is_input = in_out == 'INPUT'
-            plan.add_socket(
-                _side(color, in_out), name, in_out, "NodeSocketColor",
-                default=(1.0, 1.0, 1.0, 1.0) if is_input else None)
-            plan.add_socket(
-                _side(alpha, in_out), f"{name} Alpha", in_out, "NodeSocketFloat",
-                default=1.0 if is_input else None, limits=(0.0, 1.0) if is_input else None)
-        base = LayerColor(
-            Output(GROUP_INPUT, _side(color, 'INPUT')), Output(GROUP_INPUT, _side(alpha, 'INPUT')))
-        result, channel_width = _add_stack(plan, channel, base, row * ROW)
-        width = max(width, channel_width)
-        result_color, result_alpha = result or (CLEAR, 0.0)
-        results[_side(color, 'OUTPUT')] = result_color
-        results[_side(alpha, 'OUTPUT')] = result_alpha
+    for index, channel in enumerate(channel_outputs(tree)):
+        _add_channel_sockets(plan, channel)
+        stack = _Stack(plan, channel, y=index * ROW)
+        color, alpha = stack.add(channel.inputs[RESULT], below=None) or (CLEAR, 0.0)
+        results[socket_key(channel, "color", 'OUTPUT')] = color
+        results[socket_key(channel, "alpha", 'OUTPUT')] = alpha
+        width = max(width, stack.x)
     plan.add_node(GROUP_OUTPUT, "NodeGroupOutput", inputs=results, location=(width, 0.0))
     return plan
 
 
-def _side(key, in_out):
-    return f"{key}/{in_out.lower()}"
+def _add_channel_sockets(plan, channel):
+    name = channel.channel_name
+    for in_out in ('OUTPUT', 'INPUT'):
+        is_input = in_out == 'INPUT'
+        plan.add_socket(
+            socket_key(channel, "color", in_out), name, in_out, "NodeSocketColor",
+            default=(1.0, 1.0, 1.0, 1.0) if is_input else None)
+        plan.add_socket(
+            socket_key(channel, "alpha", in_out), f"{name} Alpha", in_out, "NodeSocketFloat",
+            default=1.0 if is_input else None, limits=(0.0, 1.0) if is_input else None)
 
 
-def _add_stack(plan, channel, base, y):
-    result = None
-    x = 0.0
-    for node in reversed(layers(channel)):
-        if node.mute:
-            continue
-        if isinstance(node, PaintSystemBaseNode):
-            result = base
-            continue
-        key = f"{channel.name}/{node.name}"
-        content = node.add_shader_nodes(plan, key, (x, y))
+class _Stack:
+    """Adds the layers of one channel to a plan, from left to right."""
+
+    def __init__(self, plan, channel, y):
+        self.plan = plan
+        self.channel = channel
+        self.x = 0.0
+        self.y = y
+        self.used = set()
+
+    def add(self, slot, below):
+        """Blend the layers on an input onto `below`. Returns the result, or None if nothing shows."""
+        for layer, clipped in self._clip_groups(slot):
+            if not layer.mute:
+                below = self._add_layer(layer, clipped, below)
+        return below
+
+    def _clip_groups(self, slot):
+        """Each layer from the bottom up, with the layers above that are clipped to it."""
+        groups = []
+        for layer in reversed(layers(slot)):
+            if layer.name in self.used:
+                continue
+            self.used.add(layer.name)
+            if groups and getattr(layer, "clip", False):
+                groups[-1][1].append(layer)
+            else:
+                groups.append((layer, []))
+        return groups
+
+    def _add_layer(self, layer, clipped, below):
+        key = self._key(layer)
+        if is_folder(layer) and layer.blend_mode == PASS_THROUGH and not clipped:
+            inside = self.add(layer.inputs[CONTENTS], below)
+            if inside is below:
+                return below
+            return add_fade(
+                self.plan, key, layer.label, inside, below, layer.opacity, self._mask(layer), self._place())
+        content = self._content(layer)
         if content is None:
-            continue
-        result = add_blend(
-            plan, key, node.label or node.name, content, result, node.blend_mode, node.opacity,
-            (x + COLUMN - 180.0, y))
-        x += COLUMN + 60.0
-    return result, x
+            return below
+        for above in clipped:
+            if above.mute:
+                continue
+            clipped_content = self._content(above)
+            if clipped_content is not None:
+                content = add_clipped(
+                    self.plan, self._key(above), above.label, clipped_content, content,
+                    _mode(above), above.opacity, self._place())
+        if is_base(layer):
+            return content
+        return add_blend(
+            self.plan, key, layer.label, content, below, _mode(layer), layer.opacity, self._place())
+
+    def _content(self, layer):
+        """The color of a layer on its own, with its mask applied."""
+        if is_base(layer):
+            return LayerColor(
+                Output(GROUP_INPUT, socket_key(self.channel, "color", 'INPUT')),
+                Output(GROUP_INPUT, socket_key(self.channel, "alpha", 'INPUT')))
+        if is_folder(layer):
+            content = self.add(layer.inputs[CONTENTS], below=None)
+        else:
+            content = layer.add_shader_nodes(self.plan, self._key(layer), self._place())
+        mask = self._mask(layer)
+        if content is None or mask is None:
+            return content
+        masked = self.plan.add_node(
+            f"{self._key(layer)}/masked", "ShaderNodeMath", properties={"operation": 'MULTIPLY'},
+            inputs={"Value": content.alpha, "Value_001": mask}, location=self._place())
+        return LayerColor(content.color, Output(masked, "Value"))
+
+    def _mask(self, layer):
+        mask = mask_of(layer)
+        if mask is None or mask.mute:
+            return None
+        return mask.add_shader_nodes(self.plan, self._key(mask), self._place())
+
+    def _key(self, node):
+        return f"{self.channel.name}/{node.name}"
+
+    def _place(self):
+        x = self.x
+        self.x += COLUMN
+        return x, self.y
+
+
+def _mode(layer):
+    """The blend mode of a layer that is blended as one. A folder treated that way has no Pass Through."""
+    return 'MIX' if layer.blend_mode == PASS_THROUGH else layer.blend_mode

@@ -1,12 +1,14 @@
 """The Paint System tree: its sockets and one module per node type."""
 import bpy
 
-from . import base, changes, channel_output, image_layer, sockets, solid_color_layer, tree
+from . import (
+    base, changes, channel_output, folder, image_layer, image_mask, sockets, solid_color_layer, tree)
 
-LAYER_NODES = image_layer.classes + solid_color_layer.classes
+LAYER_NODES = image_layer.classes + solid_color_layer.classes + folder.classes
+MASK_NODES = image_mask.classes
 STACK_END_NODES = base.classes + channel_output.classes
 
-classes = sockets.classes + tree.classes + STACK_END_NODES + LAYER_NODES
+classes = sockets.classes + tree.classes + STACK_END_NODES + LAYER_NODES + MASK_NODES
 
 
 def register():

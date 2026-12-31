@@ -58,3 +58,15 @@ class Plan:
             else:
                 node.values[socket] = value
         return key
+
+
+def add_image(plan, key, image, uv_map, location):
+    """Add an image texture and, when `uv_map` is given, the node that selects it."""
+    inputs = {}
+    if uv_map:
+        x, y = location
+        uv = plan.add_node(
+            f"{key}/uv", "ShaderNodeUVMap", properties={"uv_map": uv_map}, location=(x - 200.0, y - 200.0))
+        inputs["Vector"] = Output(uv, "UV")
+    return plan.add_node(
+        f"{key}/image", "ShaderNodeTexImage", properties={"image": image}, inputs=inputs, location=location)

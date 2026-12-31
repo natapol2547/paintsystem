@@ -1,6 +1,6 @@
 from bpy.types import NODE_MT_add
 
-from ..nodes import LAYER_NODES, STACK_END_NODES
+from ..nodes import LAYER_NODES, MASK_NODES, STACK_END_NODES
 from ..nodes.tree import is_paint_system_tree
 
 
@@ -8,7 +8,7 @@ def _draw_add_menu(self, context):
     if not is_paint_system_tree(context.space_data.edit_tree):
         return
     layout = self.layout
-    for node_types in (LAYER_NODES, STACK_END_NODES):
+    for node_types in (LAYER_NODES, MASK_NODES, STACK_END_NODES):
         layout.separator()
         for cls in node_types:
             add = layout.operator("node.add_node", text=cls.bl_label)
