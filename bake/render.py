@@ -52,8 +52,8 @@ def _render_socket(material, socket, image, target):
     This happens in a scene of its own with copies of the objects and the material, so the mode, the
     selection, the render settings and the material of the artist are never touched.
     """
-    with _bake_material(material, socket, image) as bake_material, _bake_scene() as scene:
-        copies = [_add_copy(scene, obj, target.materials, bake_material) for obj in target.objects]
+    with _bake_material(material, socket, image) as bake_material, _empty_material() as empty, _bake_scene() as scene:
+        copies = [_add_copy(scene, obj, target.materials, bake_material, empty) for obj in target.objects]
         try:
             _bake(scene, copies, image, target.uv_map)
         finally:
@@ -107,12 +107,22 @@ def _bake_material(material, socket, image):
         bpy.data.materials.remove(copy)
 
 
-def _add_copy(scene, obj, materials, bake_material):
+@contextmanager
+def _empty_material():
+    """For the other slots. Without a material they would use the mesh's own, and Blender would bake over its image."""
+    material = bpy.data.materials.new("Paint System Empty")
+    try:
+        yield material
+    finally:
+        bpy.data.materials.remove(material)
+
+
+def _add_copy(scene, obj, materials, bake_material, empty):
     copy = obj.copy()
     copy.hide_render = copy.hide_viewport = False
     scene.collection.objects.link(copy)
     for slot, original in zip(copy.material_slots, obj.material_slots):
         slot.link = 'OBJECT'
-        slot.material = bake_material if original.material in materials else None
+        slot.material = bake_material if original.material in materials else empty
     copy.select_set(True, view_layer=scene.view_layers[0])
     return copy

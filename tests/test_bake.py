@@ -175,6 +175,21 @@ def test_bake_ignores_other_materials_of_the_object(plane):
     assert pixel(start_bake(plane).bake_image) == RED
 
 
+def test_bake_leaves_the_images_of_other_materials_alone(plane):
+    first = plane.active_material
+    painted = edit.add_layer(
+        find.paint_system_tree(first), IMAGE, "Painted", image=images.new("Painted", 4, 4, color=RED)).image
+    plane.data.materials.append(first.copy())
+    plane.active_material_index = 1
+    ops.make_single_user()
+    assert canvas_of(first).image == painted
+    start_bake(plane)
+    ops.new_image_layer(size='CUSTOM', width=4, height=4)
+    ops.merge_layer(direction='DOWN')
+    assert pixel(painted) == RED
+    assert not painted.is_dirty
+
+
 def test_bake_a_stack_too_big_for_eevee(plane):
     tree = find.paint_system_tree(plane.active_material)
     for number in range(40):
