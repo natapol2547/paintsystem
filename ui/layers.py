@@ -321,7 +321,7 @@ def _draw_blending(layout, context, layer):
     source = source_of(layer)
     if source is not None and source.bl_idname == PaintSystemImageLayerNode.bl_idname:
         toggles.prop(source, "lock_alpha", text="", **icon("alpha_lock"))
-    buttons.prop(layer, "lock", text="", **icon("lock"))
+    buttons.row(align=True).prop(layer, "lock", text="", **icon("lock"))  # in a row, or it gets wider than the others
     opacity = column.row()
     opacity.enabled = not layer.lock
     opacity.prop(layer, "opacity", slider=True)
