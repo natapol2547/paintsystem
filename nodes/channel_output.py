@@ -1,4 +1,5 @@
-from bpy.props import StringProperty
+import bpy
+from bpy.props import BoolProperty, PointerProperty, StringProperty
 from bpy.types import Node
 
 from .common import RESULT, PaintSystemNode
@@ -12,12 +13,22 @@ class PaintSystemChannelOutputNode(PaintSystemNode, Node):
     bl_label = "Channel Output"
 
     channel_name: StringProperty(name="Channel", default="Color", update=notify_owner)
+    bake_image: PointerProperty(name="Baked Image", type=bpy.types.Image, update=notify_owner)
+    bake_uv_map: StringProperty(name="Bake UV Map", update=notify_owner)
+    use_bake: BoolProperty(
+        name="Use Baked Image", description="Show the baked image instead of the layers, which is faster",
+        update=notify_owner)
 
     def init(self, context):
         self.inputs.new(PaintSystemLayerSocket.bl_idname, RESULT)
 
     def draw_buttons(self, context, layout):
         layout.prop(self, "channel_name", text="")
+        if self.bake_image is not None:
+            layout.prop(self, "use_bake")
+
+    def is_baked(self):
+        return self.use_bake and self.bake_image is not None
 
     def draw_label(self):
         return f"{self.channel_name} Output"

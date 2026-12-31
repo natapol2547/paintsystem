@@ -1,7 +1,7 @@
 from bpy.types import Menu
 
 from ..material import find
-from ..operators.common import current_layer, current_tree, mesh_object
+from ..operators.common import current_channel, current_layer, current_tree, mesh_object
 from ..stack.active import active_channel
 from ..stack.read import channel_outputs, is_folder, mask_of
 from .icons import icon
@@ -74,6 +74,21 @@ class PAINT_SYSTEM_MT_channel(Menu):
                 **channel_icon(channel.channel_name)).name = channel.name
 
 
+class PAINT_SYSTEM_MT_bake(Menu):
+    bl_label = "Bake and Export"
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        channel = current_channel(context)
+        layout.operator(
+            "paint_system.bake_channel", text=f"Bake {channel.channel_name}", **channel_icon(channel.channel_name))
+        layout.operator("paint_system.bake_all_channels", **icon("channels"))
+        layout.separator()
+        layout.operator("paint_system.export_bake", text=f"Export {channel.channel_name}", icon='EXPORT')
+        layout.operator("paint_system.export_all_bakes", text="Export All Channels", icon='EXPORT')
+
+
 class PAINT_SYSTEM_MT_add_channel(Menu):
     bl_label = "Add Channel"
 
@@ -92,4 +107,5 @@ classes = (
     PAINT_SYSTEM_MT_material,
     PAINT_SYSTEM_MT_channel,
     PAINT_SYSTEM_MT_add_channel,
+    PAINT_SYSTEM_MT_bake,
 )

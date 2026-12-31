@@ -161,8 +161,13 @@ class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
             _draw_start(layout, context)
             return
         layout.enabled = tree.library is None
-        if active_channel(tree) is None:
+        channel = active_channel(tree)
+        if channel is None:
             layout.label(text="Add a channel to paint on", icon='INFO')
+            return
+        if channel.bake_image is not None:
+            _draw_bake(layout, channel)
+        if channel.is_baked():
             return
         layer = active_layer(tree)
         box = layout.box()
@@ -173,7 +178,7 @@ class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
         layers.scale_y = ROW
         layers.template_list(
             "PAINT_SYSTEM_UL_layers", "", tree, "nodes", tree, "active_layer_index",
-            rows=min(max(6, len(visible_rows(active_channel(tree)))), 8))
+            rows=min(max(6, len(visible_rows(channel))), 8))
         _draw_side_buttons(row.column(align=True))
         if layer is not None:
             _draw_settings(layout, context, tree, layer)
@@ -201,6 +206,22 @@ def _draw_start(layout, context):
     more = row.row(align=True)
     more.scale_x = more.ui_units_x = ROW  # a menu without text would take half the row
     more.menu("PAINT_SYSTEM_MT_add_layer", text="", icon='DOWNARROW_HLT')
+
+
+def _draw_bake(layout, channel):
+    """The switch between the baked image and the layers."""
+    row = layout.row(align=True)
+    row.scale_y = BUTTON
+    row.prop(channel, "use_bake", toggle=True, icon='TEXTURE_DATA')
+    row.operator_context = 'INVOKE_REGION_WIN'
+    row.operator("paint_system.bake_channel", text="", icon='FILE_REFRESH')
+    row.operator("paint_system.remove_bake", text="", **icon("trash"))
+    if channel.is_baked():
+        box = layout.box().column()
+        image = channel.bake_image
+        box.label(text=image.name, **_image_icon(box, image))
+        box.label(text="{} x {} pixels".format(*image.size), icon='BLANK1')
+        box.label(text="Turn it off to change the layers", icon='INFO')
 
 
 def _draw_blending(layout, context, layer):

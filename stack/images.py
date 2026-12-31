@@ -1,5 +1,6 @@
 """Images owned by layers and masks."""
 import bpy
+import numpy as np
 
 
 def new(name, width, height, color=(0.0, 0.0, 0.0, 0.0), is_data=False):
@@ -13,6 +14,27 @@ def duplicate(image):
     if image.is_dirty:
         store(image)
     return image.copy()
+
+
+def export(image, path):
+    """Save a PNG copy. Saving the image itself would make it use the new file from then on."""
+    copy = duplicate(image)
+    try:
+        copy.file_format = 'PNG'
+        copy.save(filepath=str(path))
+    finally:
+        bpy.data.images.remove(copy)
+
+
+def set_alpha(image, alpha):
+    """Use the red channel of another image of the same size as alpha."""
+    pixels = np.empty(len(image.pixels), dtype=np.float32)
+    image.pixels.foreach_get(pixels)
+    alpha_pixels = np.empty_like(pixels)
+    alpha.pixels.foreach_get(alpha_pixels)
+    pixels[3::4] = alpha_pixels[0::4]
+    image.pixels.foreach_set(pixels)
+    image.update()
 
 
 def store(image):

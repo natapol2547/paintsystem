@@ -11,9 +11,9 @@ from ..nodes.folder import PaintSystemFolderNode
 from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..nodes.solid_color_layer import PaintSystemSolidColorLayerNode
 from ..stack import edit, images
-from ..stack.read import is_folder, rows
+from ..stack.read import is_data, is_folder, rows
 from ..stack.active import active_channel
-from .common import AddsLayer, EditsLayer, current_layer, current_tree, is_data_channel, mesh_object
+from .common import AddsLayer, EditsLayer, current_layer, current_tree, mesh_object
 
 SIZES = [(str(size), str(size), f"{size} x {size} pixels") for size in (1024, 2048, 4096, 8192)]
 
@@ -64,7 +64,7 @@ class PAINT_SYSTEM_OT_new_image_layer(AddsLayer, NewImage, Operator):
             return {'CANCELLED'}
         obj = mesh_object(context)
         name = self.name or next_name(tree, "Image")
-        image = images.new(f"{obj.active_material.name} {name}", *self.pixels(), is_data=is_data_channel(tree))
+        image = images.new(f"{obj.active_material.name} {name}", *self.pixels(), is_data=is_data(active_channel(tree)))
         edit.add_layer(
             tree, PaintSystemImageLayerNode.bl_idname, name, image=image, uv_map=ensure_uv_map(obj))
         return {'FINISHED'}

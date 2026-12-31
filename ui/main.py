@@ -1,7 +1,7 @@
 from bpy.types import Panel
 
 from ..material import find
-from ..operators.common import current_tree, mesh_object
+from ..operators.common import current_channel, current_tree, mesh_object
 from ..stack.active import active_channel
 from ..stack.read import channel_outputs
 from . import brush
@@ -49,6 +49,10 @@ def _draw_paint_buttons(layout, context):
         "paint_system.toggle_paint_mode", text="Toggle Paint Mode", depress=context.mode == 'PAINT_TEXTURE',
         **icon("paintbrush"))
     row.operator("wm.save_mainfile", text="", **icon("save"))
+    if current_channel(context) is not None:
+        row = layout.row()
+        row.scale_y = 1.3
+        row.menu("PAINT_SYSTEM_MT_bake", text="Bake and Export")
 
 
 def _draw_material(layout, obj):

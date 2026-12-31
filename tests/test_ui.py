@@ -153,6 +153,20 @@ def test_drawing_changes_nothing(cube):
     assert ([(node.name, node.select) for node in tree().nodes], len(bpy.data.images)) == before
 
 
+def test_bake_controls(cube):
+    ops.new_solid_color_layer()
+    menu = draw(bpy.types.PAINT_SYSTEM_MT_bake)
+    assert "Bake Color" in menu and "Export Color" in menu
+    assert "use_bake" not in layers()
+    ops.bake_channel(size='CUSTOM', width=8, height=8)
+    shown = layers()
+    assert "use_bake" in shown and "Paint Me Color" in shown and "8 x 8 pixels" in shown
+    assert not any("Solid Color 1" in line for line in shown)
+    active_channel(tree()).use_bake = False
+    shown = layers()
+    assert "use_bake" in shown and any("Solid Color 1" in line for line in shown)
+
+
 def test_tree_without_a_channel(cube):
     """Deleting the Channel Output in the node editor is allowed."""
     ops.new_solid_color_layer()

@@ -59,8 +59,9 @@ def make_single_user(material):
     tree = find.paint_system_tree(material).copy()
     with changes.grouped():
         for node in tree.nodes:
-            if getattr(node, "image", None) is not None:
-                node.image = images.duplicate(node.image)
+            for name in ("image", "bake_image"):
+                if getattr(node, name, None) is not None:
+                    setattr(node, name, images.duplicate(getattr(node, name)))
         changes.notify(tree)
 
     links = material.node_tree.links

@@ -19,11 +19,12 @@ class Canvas(NamedTuple):
 
 def canvas_of(material):
     tree = find.paint_system_tree(material)
+    channel = active_channel(tree)
     layer = active_layer(tree)
-    if layer is None:
+    if layer is None or channel.is_baked():
         return Canvas()
     if is_base(layer):
-        source = find.base(material, active_channel(tree).channel_name)
+        source = find.base(material, channel.channel_name)
         return Canvas(getattr(source.node, "image", None) if source is not None else None)
     if layer.lock:
         return Canvas()

@@ -88,6 +88,11 @@ def channel_outputs(tree):
     return [node for node in tree.nodes if node.bl_idname == PaintSystemChannelOutputNode.bl_idname]
 
 
+def is_data(channel):
+    """True for channels that hold numbers instead of colors, such as Roughness."""
+    return channel.channel_name != "Color"
+
+
 def mask_of(layer):
     """The mask node of a layer, or None."""
     socket = layer.inputs.get(MASK)

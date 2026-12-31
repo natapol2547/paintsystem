@@ -1,0 +1,219 @@
+import bpy
+import pytest
+
+from paint_system import bake
+from paint_system.material import find, setup
+from paint_system.paint.canvas import canvas_of
+from paint_system.stack import edit, images
+from paint_system.stack.active import active_channel
+from paint_system.stack.read import channel_outputs
+
+ops = bpy.ops.paint_system
+
+SOLID = "PaintSystemSolidColorLayerNode"
+IMAGE = "PaintSystemImageLayerNode"
+RED = (1.0, 0.0, 0.0, 1.0)
+GREEN = (0.0, 1.0, 0.0, 1.0)
+
+
+def pixel(image, x=0.5, y=0.5):
+    """The color at a point of the image, as stored."""
+    width, height = image.size
+    start = (int(y * height) * width + int(x * width)) * 4
+    return pytest.approx(tuple(image.pixels[start:start + 4]), abs=0.01)
+
+
+@pytest.fixture
+def plane():
+    """A plane whose UV map fills the image."""
+    bpy.ops.mesh.primitive_plane_add()
+    obj = bpy.context.object
+    setup.ensure_tree(obj)
+    return obj
+
+
+def start_bake(obj, size=32):
+    material = obj.active_material
+    channel = active_channel(find.paint_system_tree(material))
+    bake.bake_channel(material, channel, size, size, obj.data.uv_layers.active.name)
+    return channel
+
+
+def test_bake_shows_the_result_of_the_layers(plane):
+    tree = find.paint_system_tree(plane.active_material)
+    edit.add_layer(tree, SOLID, "Red", color=RED)
+    edit.add_layer(tree, SOLID, "Green", color=GREEN, opacity=0.5)
+    channel = start_bake(plane)
+    # Half red and half green in linear color, stored as sRGB.
+    assert pixel(channel.bake_image) == (0.735, 0.735, 0.0, 1.0)
+    assert channel.use_bake
+    assert [node.image for node in tree.shader_group.nodes if node.type == 'TEX_IMAGE'] == [channel.bake_image]
+
+
+def test_bake_keeps_what_is_painted_where(plane):
+    paint = images.new("Paint", 8, 8)
+    bottom, top = [*RED * 4, *GREEN * 4], [*(0, 0, 0, 0) * 4, *RED * 4]
+    paint.pixels = bottom * 4 + top * 4
+    paint.pack()
+    tree = find.paint_system_tree(plane.active_material)
+    edit.add_layer(tree, IMAGE, "Paint", image=paint)
+    find.group_node(plane.active_material).inputs["Color Alpha"].default_value = 0.0
+    image = start_bake(plane, 64).bake_image
+    assert pixel(image, 0.25, 0.25) == RED
+    assert pixel(image, 0.75, 0.25) == GREEN
+    assert pixel(image, 0.75, 0.75) == RED
+    assert image.pixels[(48 * 64 + 16) * 4 + 3] == pytest.approx(0.0, abs=0.01)
+
+
+def test_bake_leaves_the_scene_alone(plane):
+    tree = find.paint_system_tree(plane.active_material)
+    edit.add_layer(tree, IMAGE, "Paint", image=images.new("Paint", 4, 4))
+    bpy.ops.object.mode_set(mode='TEXTURE_PAINT')
+    scene = bpy.context.scene
+
+    def state():
+        return (
+            plane.mode, scene.render.engine, bpy.context.view_layer.objects.active, plane.select_get(),
+            [len(data) for data in (bpy.data.scenes, bpy.data.objects, bpy.data.materials, bpy.data.meshes)],
+            [node.name for node in plane.active_material.node_tree.nodes])
+
+    before = state()
+    start_bake(plane)
+    assert state() == before
+    assert {image.name for image in bpy.data.images} == {"Paint", f"{plane.active_material.name} Color"}
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def test_baking_again_updates_the_same_image(plane):
+    tree = find.paint_system_tree(plane.active_material)
+    layer = edit.add_layer(tree, SOLID, "Red", color=RED)
+    image = start_bake(plane).bake_image
+    assert pixel(image) == RED
+    layer.color = GREEN
+    channel = start_bake(plane, 64)
+    assert channel.bake_image == image
+    assert tuple(image.size) == (64, 64)
+    assert pixel(image) == GREEN
+
+
+def test_remove_bake_brings_the_layers_back(plane):
+    tree = find.paint_system_tree(plane.active_material)
+    edit.add_layer(tree, SOLID, "Red", color=RED)
+    channel = start_bake(plane)
+    bake.remove_bake(channel)
+    assert channel.bake_image is None
+    assert len(bpy.data.images) == 0
+    assert not any(node.type == 'TEX_IMAGE' for node in tree.shader_group.nodes)
+
+
+def test_data_channels_bake_without_color_conversion(plane):
+    setup.add_channel(plane.active_material, "Roughness")
+    tree = find.paint_system_tree(plane.active_material)
+    edit.add_layer(tree, SOLID, "Rough", color=(0.25, 0.25, 0.25, 1.0))
+    assert pixel(start_bake(plane).bake_image) == (0.25, 0.25, 0.25, 1.0)
+
+
+def test_bake_every_object_that_uses_the_material(plane):
+    """Two planes side by side in UV space fill one image."""
+    tree = find.paint_system_tree(plane.active_material)
+    edit.add_layer(tree, SOLID, "Red", color=RED)
+    other = plane.copy()
+    other.data = plane.data.copy()
+    bpy.context.collection.objects.link(other)
+    for obj, offset in ((plane, 0.0), (other, 0.5)):
+        for loop in obj.data.uv_layers.active.data:
+            loop.uv.x = loop.uv.x * 0.4 + offset
+    image = start_bake(plane, 64).bake_image
+    assert pixel(image, 0.2) == RED
+    assert pixel(image, 0.7) == RED
+
+
+def test_bake_ignores_other_materials_of_the_object(plane):
+    tree = find.paint_system_tree(plane.active_material)
+    edit.add_layer(tree, SOLID, "Red", color=RED)
+    plane.data.materials.append(bpy.data.materials.new("Other"))
+    plane.data.materials.append(None)
+    assert pixel(start_bake(plane).bake_image) == RED
+
+
+def test_bake_a_stack_too_big_for_eevee(plane):
+    tree = find.paint_system_tree(plane.active_material)
+    for number in range(40):
+        edit.add_layer(tree, IMAGE, str(number), image=images.new(str(number), 4, 4))
+    edit.add_layer(tree, SOLID, "Red", color=RED)
+    assert pixel(start_bake(plane).bake_image) == RED
+
+
+def test_buttons(plane, tmp_path):
+    ops.new_solid_color_layer()
+    ops.add_channel(name="Roughness")
+    ops.bake_all_channels(size='CUSTOM', width=16, height=8)
+    tree = find.paint_system_tree(plane.active_material)
+    assert [tuple(channel.bake_image.size) for channel in channel_outputs(tree)] == [(16, 8), (16, 8)]
+    ops.remove_bake()
+    assert [channel.is_baked() for channel in channel_outputs(tree)] == [True, False]
+    ops.bake_channel(size='CUSTOM', width=8, height=8)
+
+    ops.export_all_bakes(directory=str(tmp_path))
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["Plane_Color.png", "Plane_Roughness.png"]
+    assert all(channel.bake_image.packed_file is not None for channel in channel_outputs(tree))
+    assert len(bpy.data.images) == 2
+    exported = bpy.data.images.load(str(tmp_path / "Plane_Color.png"))
+    assert tuple(exported.pixels) == tuple(channel_outputs(tree)[0].bake_image.pixels)
+
+
+def test_missing_uv_map(plane):
+    ops.new_solid_color_layer()
+    with pytest.raises(RuntimeError, match="no UV map"):
+        ops.bake_channel(size='CUSTOM', width=8, height=8, uv_map="Other")
+    plane.data.uv_layers.remove(plane.data.uv_layers[0])
+    ops.bake_channel(size='CUSTOM', width=8, height=8, uv_map="")
+    assert active_channel(find.paint_system_tree(plane.active_material)).bake_uv_map == "UVMap"
+
+
+def test_nothing_to_paint_on_while_the_bake_shows(plane):
+    ops.new_image_layer(size='CUSTOM', width=8, height=8)
+    assert canvas_of(plane.active_material).image is not None
+    channel = start_bake(plane)
+    assert canvas_of(plane.active_material).image is None
+    channel.use_bake = False
+    assert canvas_of(plane.active_material).image is not None
+
+
+def test_single_user_copy_has_its_own_bake(plane):
+    ops.new_solid_color_layer()
+    image = start_bake(plane).bake_image
+    material = plane.active_material.copy()
+    setup.make_single_user(material)
+    assert active_channel(find.paint_system_tree(material)).bake_image not in {None, image}
+
+
+def test_bake_survives_saving(plane, tmp_path):
+    edit.add_layer(find.paint_system_tree(plane.active_material), SOLID, "Red", color=RED)
+    start_bake(plane)
+    path = str(tmp_path / "bake.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+    bpy.ops.wm.open_mainfile(filepath=path)
+    channel = active_channel(find.paint_system_tree(bpy.context.object.active_material))
+    assert channel.is_baked()
+    assert pixel(channel.bake_image) == RED
+
+
+def test_hidden_objects_and_other_outputs(plane):
+    """Neither an object hidden from renders nor an output made for Cycles stops the bake."""
+    edit.add_layer(find.paint_system_tree(plane.active_material), SOLID, "Red", color=RED)
+    plane.hide_render = True
+    output = plane.active_material.node_tree.nodes.new("ShaderNodeOutputMaterial")
+    output.target = 'CYCLES'
+    assert pixel(start_bake(plane).bake_image) == RED
+
+
+def test_space_without_faces_is_transparent(plane):
+    tree = find.paint_system_tree(plane.active_material)
+    edit.add_layer(tree, SOLID, "Red", color=RED)
+    start_bake(plane, 64)
+    for loop in plane.data.uv_layers.active.data:
+        loop.uv.x *= 0.5
+    image = start_bake(plane, 64).bake_image
+    assert pixel(image, 0.25) == RED
+    assert pixel(image, 0.9) == (0.0, 0.0, 0.0, 0.0)

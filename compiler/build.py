@@ -1,7 +1,7 @@
 """Turns a Paint System tree into a plan for its shader node group."""
 from ..nodes.common import RESULT
 from ..nodes.folder import CONTENTS, PASS_THROUGH
-from ..nodes.plan import GROUP_INPUT, GROUP_OUTPUT, LayerColor, Output, Plan
+from ..nodes.plan import GROUP_INPUT, GROUP_OUTPUT, LayerColor, Output, Plan, add_image
 from ..stack.read import channel_outputs, is_adjustment, is_base, is_folder, layers, mask_of
 from .blend import CLEAR, add_blend, add_clipped, add_fade
 
@@ -22,7 +22,10 @@ def build_plan(tree):
     for index, channel in enumerate(channel_outputs(tree)):
         _add_channel_sockets(plan, channel)
         stack = _Stack(plan, channel, y=index * ROW)
-        color, alpha = stack.add(channel.inputs[RESULT], below=None) or (CLEAR, 0.0)
+        if channel.is_baked():
+            color, alpha = stack.add_bake()
+        else:
+            color, alpha = stack.add(channel.inputs[RESULT], below=None) or (CLEAR, 0.0)
         results[socket_key(channel, "color", 'OUTPUT')] = color
         results[socket_key(channel, "alpha", 'OUTPUT')] = alpha
         width = max(width, stack.x)
@@ -51,6 +54,13 @@ class _Stack:
         self.x = 0.0
         self.y = y
         self.used = set()
+
+    def add_bake(self):
+        """Show the baked image of the channel."""
+        texture = add_image(
+            self.plan, f"{self.channel.name}/bake", self.channel.bake_image, self.channel.bake_uv_map,
+            self._place())
+        return LayerColor(Output(texture, "Color"), Output(texture, "Alpha"))
 
     def add(self, slot, below):
         """Blend the layers on an input onto `below`. Returns the result, or None if nothing shows."""

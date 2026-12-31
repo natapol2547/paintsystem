@@ -13,6 +13,11 @@ def current_tree(context):
     return find.paint_system_tree(obj.active_material) if obj is not None else None
 
 
+def current_channel(context):
+    tree = current_tree(context)
+    return active_channel(tree) if tree is not None else None
+
+
 def current_layer(context):
     tree = current_tree(context)
     return active_layer(tree) if tree is not None else None
@@ -64,8 +69,3 @@ class EditsLayer:
     @classmethod
     def poll_layer(cls, context, layer):
         return True
-
-
-def is_data_channel(tree):
-    """True for channels that hold numbers instead of colors, such as Roughness."""
-    return tree is not None and active_channel(tree).channel_name != "Color"
