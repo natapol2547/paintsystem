@@ -2,17 +2,28 @@ from bpy.types import Panel, UIList
 
 from ..material import find
 from ..nodes.image_layer import PaintSystemImageLayerNode
+from ..nodes.node_group_layer import PaintSystemNodeGroupLayerNode
 from ..nodes.solid_color_layer import PaintSystemSolidColorLayerNode
 from ..operators.common import current_tree, mesh_object
 from ..paint.canvas import canvas_of
 from ..stack.active import active_channel, active_layer
 from ..stack.read import is_adjustment, is_base, is_folder, mask_of, rows, visible_rows
 from .icons import icon
-from .main import SidebarPanel
+from .main import SidebarPanel, width_in_units
+from .menus import channel_icon
+from .thumbnails import thumbnail
 
 BUTTON = 1.3
 ROW = 1.5
-NARROW = 240
+SWATCH = 0.8
+NARROW = 12.0
+
+# Widths in a row of the list, in units.
+INDENT = 0.7
+CLIP = 0.9
+OPACITY = 1.3
+SHORT_NAME = 2.3
+AROUND_ROW = 8.5  # the thumbnail and the eye, and what the sidebar has beside the list
 
 
 class PAINT_SYSTEM_UL_layers(UIList):
@@ -39,21 +50,23 @@ class PAINT_SYSTEM_UL_layers(UIList):
         line = layout.row(align=True)
         name = line.row(align=True)
         name.active = self._is_visible(row)
-        for level in range(row.depth):
-            name.label(**(icon("folder_indent") if level == row.depth - 1 else {"icon": 'BLANK1'}))
+        if row.depth:
+            indent = name.row()
+            indent.ui_units_x = INDENT * row.depth
+            indent.label(text="")
         if is_base(layer):
-            _draw_base_row(name, find.base(context.object.active_material, active_channel(tree).channel_name))
+            _draw_base_row(name, context.object.active_material, active_channel(tree).channel_name)
         else:
             if layer.clip:
                 clip = name.row()
-                clip.scale_x = 0.7
-                clip.label(**icon("clipping"))
+                clip.ui_units_x = CLIP
+                clip.label(**icon("clip"))
             kind = name.row(align=True)
             kind.ui_units_x = 1.0
             _draw_type_icon(kind, layer)
             name.separator()
             name.prop(layer, "label", text="", emboss=False)
-        _draw_state(line, tree, layer, wide=_is_wide(context))
+        _draw_state(line, context, tree, row)
         line.prop(layer, "mute", text="", icon='HIDE_ON' if layer.mute else 'HIDE_OFF', emboss=False)
 
     def _is_visible(self, row):
@@ -65,62 +78,85 @@ class PAINT_SYSTEM_UL_layers(UIList):
 
 
 def _is_wide(context):
-    return context.region.width > NARROW * context.preferences.view.ui_scale
+    return width_in_units(context) > NARROW
 
 
-def _draw_state(line, tree, layer, wide):
+def _draw_state(line, context, tree, row):
+    layer = row.layer
     mask = mask_of(layer)
     lock = is_base(layer) or layer.lock
-    # Next to a mask or a lock, or in a narrow sidebar, the opacity would leave no room for the name.
-    show_opacity = wide and mask is None and not lock and layer.opacity < 1.0
-    width = 2.7 if show_opacity else (mask is not None) + lock
+    width = (mask is not None) + lock
+    show_opacity = _has_room_for_opacity(context, row, width)
+    width += OPACITY * show_opacity
     if not width:
         return
     state = line.row(align=True)
     state.ui_units_x = width
-    if show_opacity:
-        opacity = state.row(align=True)
-        opacity.active = False
-        opacity.label(text=f"{layer.opacity:.0%}")
     if mask is not None:
         button = state.operator(
             "paint_system.paint_target", text="", emboss=tree.nodes.active == mask,
-            depress=tree.nodes.active == mask, **_image_icon(state, mask.image, 'MOD_MASK'))
+            depress=tree.nodes.active == mask, **_image_icon(state, mask.image, "mask"))
         button.layer = layer.name
         button.target = 'MASK'
     if lock:
-        state.label(icon='LOCKED')
+        state.label(**icon("lock"))
+    if show_opacity:
+        opacity = state.row(align=True)
+        opacity.alignment = 'RIGHT'
+        opacity.active = not layer.mute
+        opacity.label(text=f"{layer.opacity:.1f}")
+
+
+def _has_room_for_opacity(context, row, icons):
+    layer = row.layer
+    if is_base(layer):
+        return False
+    room = width_in_units(context) - AROUND_ROW - INDENT * row.depth - CLIP * layer.clip - icons
+    return room > SHORT_NAME + OPACITY
 
 
 def _draw_type_icon(row, layer):
     if is_folder(layer):
         row.prop(
             layer, "expanded", text="", icon_only=True, emboss=False,
-            **icon("folder_open" if layer.expanded else "folder"))
+            **icon("type_folder_open" if layer.expanded else "type_folder"))
     elif layer.bl_idname == PaintSystemSolidColorLayerNode.bl_idname:
         _swatch_cell(row).prop(layer, "color", text="")
     elif is_adjustment(layer):
-        row.label(icon='SHADERFX')
+        row.label(**icon("type_adjustment"))
+    elif layer.bl_idname == PaintSystemNodeGroupLayerNode.bl_idname:
+        row.label(**icon(_node_group_icon(layer)))
     else:
         row.label(**_image_icon(row, getattr(layer, "image", None)))
 
 
+def _node_group_icon(layer):
+    nodes = layer.node_group.nodes if layer.node_group is not None else ()
+    if any(node.bl_idname.startswith("ShaderNodeTex") for node in nodes):
+        return "type_texture"
+    return "type_gradient" if layer.coordinates == 'Object' else "type_node_group"
+
+
 def _swatch_cell(row):
     """A square in the middle of the row, the size of a thumbnail."""
-    cell = row.column(align=True)
-    cell.ui_units_x = 1.0
-    cell.scale_y = 1.0 / ROW
-    cell.separator(factor=(ROW - 1.0) * 2.0)
+    around = row.row()
+    around.ui_units_x = 1.0
+    around.alignment = 'CENTER'
+    cell = around.column(align=True)
+    cell.ui_units_x = SWATCH
+    cell.scale_y = SWATCH / ROW
+    cell.separator(factor=1.7)
     return cell
 
 
-def _draw_base_row(row, source):
+def _draw_base_row(row, material, channel_name="Color"):
+    source = find.base(material, channel_name)
     if source is None:
         row.label(text="Base")
         return
     node = source.node
     if node is None:
-        _swatch_cell(row).prop(source.socket, "default_value", text="")
+        _draw_base_color(_swatch_cell(row), material, channel_name, text="")
     elif getattr(node, "image", None) is not None:
         row.label(**_image_icon(row, node.image))
     else:
@@ -129,18 +165,20 @@ def _draw_base_row(row, source):
     row.label(text="Base" if node is None else f"Base ({_source_name(node)})")
 
 
+def _draw_base_color(layout, material, channel_name, text):
+    if channel_name == "Color":
+        layout.prop(material, "paint_system_base_color", text=text)
+    else:
+        layout.prop(find.base(material, channel_name).socket, "default_value", text=text)
+
+
 def _source_name(node):
     image = getattr(node, "image", None)
     return image.name if image is not None else node.label or node.bl_label
 
 
-def _image_icon(layout, image, empty=None):
-    """The thumbnail of an image. Images without paint get a plain icon, because their thumbnail is invisible."""
-    if image is not None:
-        thumbnail = layout.icon(image)
-        if image.preview is not None and any(image.preview.icon_pixels):
-            return {"icon_value": thumbnail}
-    return {"icon": empty} if empty is not None else icon("image")
+def _image_icon(layout, image, empty="type_image"):
+    return thumbnail(layout, image) if image is not None else icon(empty)
 
 
 class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
@@ -153,6 +191,17 @@ class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
 
     def draw_header(self, context):
         self.layout.label(**icon("layers"))
+
+    def draw_header_preset(self, context):
+        tree = current_tree(context)
+        if tree is None:
+            return
+        channel = active_channel(tree)
+        if channel is None:
+            self.layout.popover("PAINT_SYSTEM_PT_channel", text="No Channel")
+        else:
+            self.layout.popover(
+                "PAINT_SYSTEM_PT_channel", text=channel.channel_name, **channel_icon(channel.channel_name))
 
     def draw(self, context):
         layout = self.layout
@@ -197,8 +246,8 @@ def _draw_start(layout, context):
     if material is not None:
         base = box.box().row(align=True)
         base.scale_y = ROW
-        _draw_base_row(base, find.base(material))
-        base.label(icon='LOCKED')
+        _draw_base_row(base, material)
+        base.label(**icon("lock"))
     row = box.row(align=True)
     row.scale_y = ROW
     row.operator_context = 'INVOKE_REGION_WIN'
@@ -213,44 +262,44 @@ def _draw_bake(layout, context, channel):
     row = layout.row(align=True)
     row.scale_x = BUTTON if _is_wide(context) else 1.0
     row.scale_y = BUTTON
-    row.prop(channel, "use_bake", toggle=True, icon='TEXTURE_DATA')
+    row.prop(channel, "use_bake", toggle=True, **icon("bake"))
     row.operator_context = 'INVOKE_REGION_WIN'
     row.operator("paint_system.bake_channel", text="", icon='FILE_REFRESH')
     row.operator("paint_system.remove_bake", text="", **icon("trash"))
     if channel.is_baked():
         box = layout.box().column()
         image = channel.bake_image
-        box.label(text=image.name, **_image_icon(box, image))
+        box.label(text=image.name, **_image_icon(box, image, "image"))
         box.label(text="{} x {} pixels".format(*image.size), icon='BLANK1')
         box.label(text="Turn off to edit layers", icon='INFO')
 
 
 def _draw_blending(layout, context, layer):
-    """Clip, locks, blend mode and opacity. A narrow sidebar has the opacity on its own line."""
-    wide = _is_wide(context)
+    """Blend mode, clip and locks, with the opacity below them."""
+    column = layout.column()
+    column.scale_y = BUTTON
     if is_base(layer):
-        row = layout.row()
-        row.scale_y = BUTTON if wide else BUTTON * 2.0
+        column.scale_y *= 2.0
         if context.mode == 'PAINT_TEXTURE' and canvas_of(context.object.active_material).image is not None:
-            row.label(text="Strokes change the original image", icon='ERROR')
+            column.label(text="Strokes change the original image", icon='ERROR')
         else:
-            row.label(text="From the material", icon='MATERIAL')
+            column.label(text="From the material", icon='MATERIAL')
         return
-    split = layout.split(factor=0.7) if wide else layout.column(align=True)
-    split.scale_x = split.scale_y = BUTTON
-    main = split.row(align=True)
-    toggles = main.row(align=True)
-    toggles.enabled = not layer.lock
-    toggles.prop(layer, "clip", text="", icon='SELECT_INTERSECT')
-    if layer.bl_idname == PaintSystemImageLayerNode.bl_idname:
-        toggles.prop(layer, "lock_alpha", text="", icon='TEXTURE')
-    main.prop(layer, "lock", text="", icon='LOCKED')
-    blend_mode = main.row(align=True)
+    row = column.row()
+    blend_mode = row.row()
     blend_mode.enabled = not layer.lock
     blend_mode.prop(layer, "blend_mode", text="")
-    opacity = split.row(align=True)
+    buttons = row.row(align=True)
+    buttons.scale_x = BUTTON
+    toggles = buttons.row(align=True)
+    toggles.enabled = not layer.lock
+    toggles.prop(layer, "clip", text="", **icon("clip"))
+    if layer.bl_idname == PaintSystemImageLayerNode.bl_idname:
+        toggles.prop(layer, "lock_alpha", text="", **icon("alpha_lock"))
+    buttons.prop(layer, "lock", text="", **icon("lock"))
+    opacity = column.row()
     opacity.enabled = not layer.lock
-    opacity.prop(layer, "opacity", text="" if wide else "Opacity", slider=True)
+    opacity.prop(layer, "opacity", slider=True)
 
 
 def _draw_side_buttons(column):
@@ -272,7 +321,7 @@ def _draw_settings(layout, context, tree, layer):
     if body is None:
         return
     if is_base(layer):
-        _draw_base_settings(body, find.base(context.object.active_material, active_channel(tree).channel_name))
+        _draw_base_settings(body, context.object.active_material, active_channel(tree).channel_name)
         return
     settings = body.column()
     settings.enabled = not layer.lock
@@ -282,7 +331,7 @@ def _draw_settings(layout, context, tree, layer):
         if image is not None:
             _draw_image(image, context, layer)
     elif not is_folder(layer):
-        layer.draw_content(context, settings.box())
+        layer.draw_settings(context, settings.box())
     _draw_mask(settings, context, tree, layer)
 
 
@@ -295,7 +344,7 @@ def _draw_image(layout, context, node):
 def _draw_mask(layout, context, tree, layer):
     mask = mask_of(layer)
     header, body = layout.panel("paint_system_mask", default_closed=True)
-    header.label(text="Mask", icon='MOD_MASK')
+    header.label(text="Mask", **icon("mask"))
     if mask is None:
         header.operator("paint_system.add_mask", text="Add", icon='ADD')
         if body is not None:
@@ -313,13 +362,14 @@ def _draw_mask(layout, context, tree, layer):
         row.operator("paint_system.remove_mask", text="Remove", icon='X')
 
 
-def _draw_base_settings(layout, source):
+def _draw_base_settings(layout, material, channel_name):
     """The color under the layers, still editable where it is a simple one."""
+    source = find.base(material, channel_name)
     column = layout.box().column()
     if source is None:
         column.label(text="Not connected to the material", icon='ERROR')
     elif source.node is None:
-        column.prop(source.socket, "default_value", text="Color")
+        _draw_base_color(column, material, channel_name, text="Color")
     elif source.node.bl_idname == "ShaderNodeTexImage":
         column.template_ID(source.node, "image", new="image.new", open="image.open")
     elif source.node.bl_idname == "ShaderNodeRGB":

@@ -7,10 +7,11 @@ from paint_system.nodes import changes
 from paint_system.stack import images
 from paint_system.stack.active import active_channel, active_layer, select
 from paint_system.stack.read import rows
+from paint_system.ui import icons
 
 ops = bpy.ops.paint_system
 EVERY_PANEL = (
-    "paint_system_channels", "paint_system_brush", "paint_system_brush_advanced", "paint_system_palette",
+    "paint_system_brush", "paint_system_brush_advanced", "paint_system_palette",
     "paint_system_image", "paint_system_mask")
 
 
@@ -40,7 +41,6 @@ def test_no_object():
 def test_before_the_first_layer(cube):
     shown = layers()
     assert "Base" in shown and "New Layer" in shown
-    assert "Toggle Paint Mode" not in main()
     texture = use_as_base(cube.active_material, "ShaderNodeTexImage")
     texture.image = images.new("bricks.png", 4, 4)
     assert "Base (bricks.png)" in layers()
@@ -68,8 +68,14 @@ def test_layers_are_listed_in_order(cube, width):
     active_layer(tree()).clip = True
     shown = layers(width=width, open_panels=EVERY_PANEL)
     listed = [line for line in shown if line.endswith("| mute")]
-    assert listed == ["expanded | Folder 1 | mute", "color | Solid Color 1 | Paint On | mute", "Image 1 | mute",
-                      "default_value | Base | mute"]
+    if width == 300:
+        assert listed == [
+            "expanded | Folder 1 | 1.0 | mute", "color | Solid Color 1 | Paint On | 0.5 | mute", "Image 1 | 1.0 | mute",
+            "paint_system_base_color | Base | mute"]
+    else:
+        assert listed == [
+            "expanded | Folder 1 | mute", "color | Solid Color 1 | Paint On | mute", "Image 1 | mute",
+            "paint_system_base_color | Base | mute"]
     tree().nodes["Folder"].expanded = False
     assert not any("Solid Color 1 |" in line for line in layers())
 
@@ -77,6 +83,10 @@ def test_layers_are_listed_in_order(cube, width):
 def test_every_kind_of_layer(cube):
     ops.new_image_layer(size='CUSTOM', width=8, height=8)
     ops.new_adjustment_layer(adjustment='GAMMA')
+    ops.new_adjustment_layer(adjustment='CURVES')
+    ops.new_gradient_layer(gradient='LINEAR')
+    ops.new_texture_layer(texture='NOISE')
+    ops.new_node_group_layer(node_group=bpy.data.node_groups.new("Mine", "ShaderNodeTree").name)
     ops.new_folder()
     ops.new_solid_color_layer()
     ops.add_mask(size='CUSTOM', width=8, height=8)
@@ -99,6 +109,13 @@ def test_base_settings(cube, idname, expected):
     use_as_base(cube.active_material, idname)
     setup.ensure_tree(cube)
     assert expected in layers()
+
+
+def test_base_color_of_other_channels(cube):
+    setup.ensure_tree(cube)
+    ops.add_channel(name="Roughness")
+    ops.new_solid_color_layer()
+    assert "default_value | Base | mute" in layers()
 
 
 def test_warning_before_painting_on_the_original_image(cube):
@@ -129,10 +146,27 @@ def test_node_editor_follows_the_object(cube):
 def test_channels_and_menus(cube):
     ops.new_image_layer(size='CUSTOM', width=8, height=8)
     ops.add_channel(name="Roughness")
-    assert "Roughness" in main()
-    assert "Color" in main(open_panels=EVERY_PANEL)
-    for name in ("add_layer", "add_adjustment", "layer", "material", "channel", "add_channel"):
+    assert "Roughness" in layers()
+    channels = draw(bpy.types.PAINT_SYSTEM_PT_channel)
+    assert "Color" in channels and "Roughness" in channels
+    for name in ("add_layer", "add_gradient", "add_texture", "add_adjustment", "layer", "add_channel"):
         assert draw(getattr(bpy.types, f"PAINT_SYSTEM_MT_{name}"))
+
+
+def test_material_popover(cube):
+    assert "Remove Paint System" not in draw(bpy.types.PAINT_SYSTEM_PT_material)
+    setup.ensure_tree(cube)
+    assert "Remove Paint System" in draw(bpy.types.PAINT_SYSTEM_PT_material)
+    cube.data.materials.append(None)
+    assert "Empty Slot" in draw(bpy.types.PAINT_SYSTEM_PT_material)
+    cube.active_material_index = 1
+    assert "Empty Slot" in main()
+
+
+def test_light_theme_icons_have_a_normal_version():
+    names = {path.stem for path in icons.FOLDER.glob("*.png")}
+    dark = {path.stem for path in (icons.FOLDER / "light_theme").glob("*.png")}
+    assert dark and dark <= names
 
 
 def test_brush_and_color(cube):
@@ -172,7 +206,9 @@ def test_tree_without_a_channel(cube):
     ops.new_solid_color_layer()
     tree().nodes.remove(active_channel(tree()))
     changes.flush()
-    assert "Add Channel" in main() and "Add Channel" in main(open_panels=EVERY_PANEL)
+    assert "No Channel" in layers()
+    assert "Add" in draw(bpy.types.PAINT_SYSTEM_PT_channel)
+    main()
     assert "Add a channel to paint on" in layers()
     ops.add_channel(name="Color")
     ops.new_solid_color_layer()
