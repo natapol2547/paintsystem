@@ -21,7 +21,7 @@ class PAINT_SYSTEM_PT_paint_menu(Panel):
         layout = self.layout
         brush = context.tool_settings.image_paint.brush
         if brush.image_paint_capabilities.has_color:
-            _draw_color(layout.box().column(align=True), color_owner(context))
+            _draw_color(layout.column(align=True), color_owner(context))  # Blender 4.2 would draw a box over the wheel
         settings = layout.box().column(align=True)
         for name in ("size", "strength"):
             UnifiedPaintPanel.prop_unified(
