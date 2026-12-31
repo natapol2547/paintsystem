@@ -67,7 +67,7 @@ def test_layers_are_listed_in_order(cube, width):
     active_layer(tree()).clip = True
     shown = layers(width=width, open_panels=EVERY_PANEL)
     listed = [line for line in shown if line.endswith("| mute")]
-    assert listed == ["expanded | Folder 1 | mute", "color | Solid Color 1 | 50% | Paint On | mute", "Image 1 | mute",
+    assert listed == ["expanded | Folder 1 | mute", "color | Solid Color 1 | Paint On | mute", "Image 1 | mute",
                       "default_value | Base | mute"]
     tree().nodes["Folder"].expanded = False
     assert not any("Solid Color 1 |" in line for line in layers())

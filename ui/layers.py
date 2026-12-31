@@ -48,10 +48,12 @@ class PAINT_SYSTEM_UL_layers(UIList):
                 clip = name.row()
                 clip.scale_x = 0.7
                 clip.label(**icon("clipping"))
-            _draw_type_icon(name, layer)
+            kind = name.row(align=True)
+            kind.ui_units_x = 1.0
+            _draw_type_icon(kind, layer)
             name.separator()
             name.prop(layer, "label", text="", emboss=False)
-        _draw_state(line, tree, layer)
+        _draw_state(line, tree, layer, wide=_is_wide(context))
         line.prop(layer, "mute", text="", icon='HIDE_ON' if layer.mute else 'HIDE_OFF', emboss=False)
 
     def _is_visible(self, row):
@@ -62,24 +64,31 @@ class PAINT_SYSTEM_UL_layers(UIList):
         return True
 
 
-def _draw_state(line, tree, layer):
-    state = line.row(align=True)
-    state.alignment = 'RIGHT'
-    if is_base(layer):
-        state.label(icon='LOCKED')
+def _is_wide(context):
+    return context.region.width > NARROW * context.preferences.view.ui_scale
+
+
+def _draw_state(line, tree, layer, wide):
+    mask = mask_of(layer)
+    lock = is_base(layer) or layer.lock
+    # Next to a mask or a lock, or in a narrow sidebar, the opacity would leave no room for the name.
+    show_opacity = wide and mask is None and not lock and layer.opacity < 1.0
+    width = 2.7 if show_opacity else (mask is not None) + lock
+    if not width:
         return
-    if layer.opacity < 1.0:
+    state = line.row(align=True)
+    state.ui_units_x = width
+    if show_opacity:
         opacity = state.row(align=True)
         opacity.active = False
         opacity.label(text=f"{layer.opacity:.0%}")
-    mask = mask_of(layer)
     if mask is not None:
         button = state.operator(
             "paint_system.paint_target", text="", emboss=tree.nodes.active == mask,
             depress=tree.nodes.active == mask, **_image_icon(state, mask.image, 'MOD_MASK'))
         button.layer = layer.name
         button.target = 'MASK'
-    if layer.lock:
+    if lock:
         state.label(icon='LOCKED')
 
 
@@ -89,13 +98,20 @@ def _draw_type_icon(row, layer):
             layer, "expanded", text="", icon_only=True, emboss=False,
             **icon("folder_open" if layer.expanded else "folder"))
     elif layer.bl_idname == PaintSystemSolidColorLayerNode.bl_idname:
-        swatch = row.row(align=True)
-        swatch.ui_units_x = 1.0
-        swatch.prop(layer, "color", text="")
+        _swatch_cell(row).prop(layer, "color", text="")
     elif is_adjustment(layer):
         row.label(icon='SHADERFX')
     else:
         row.label(**_image_icon(row, getattr(layer, "image", None)))
+
+
+def _swatch_cell(row):
+    """A square in the middle of the row, the size of a thumbnail."""
+    cell = row.column(align=True)
+    cell.ui_units_x = 1.0
+    cell.scale_y = 1.0 / ROW
+    cell.separator(factor=(ROW - 1.0) * 2.0)
+    return cell
 
 
 def _draw_base_row(row, source):
@@ -104,9 +120,7 @@ def _draw_base_row(row, source):
         return
     node = source.node
     if node is None:
-        swatch = row.row(align=True)
-        swatch.ui_units_x = 1.0
-        swatch.prop(source.socket, "default_value", text="")
+        _swatch_cell(row).prop(source.socket, "default_value", text="")
     elif getattr(node, "image", None) is not None:
         row.label(**_image_icon(row, node.image))
     else:
@@ -174,19 +188,19 @@ def _draw_start(layout, context):
     box = layout.box()
     if material is not None:
         base = box.box().row(align=True)
-        base.scale_y = 1.2
+        base.scale_y = ROW
         _draw_base_row(base, find.base(material))
         base.label(icon='LOCKED')
     row = box.row(align=True)
     row.scale_x = row.scale_y = ROW
     row.operator_context = 'INVOKE_REGION_WIN'
     row.operator("paint_system.new_image_layer", text="New Layer", **icon("layer_add"))
-    row.menu("PAINT_SYSTEM_MT_add_layer", text="", icon='DOWNARROW_HLT')
+    row.menu("PAINT_SYSTEM_MT_add_layer", text="")
 
 
 def _draw_blending(layout, context, layer):
     """Clip, locks, blend mode and opacity. A narrow sidebar has the opacity on its own line."""
-    wide = context.region.width > NARROW * context.preferences.view.ui_scale
+    wide = _is_wide(context)
     if is_base(layer):
         row = layout.row()
         row.scale_y = BUTTON if wide else BUTTON * 2.0

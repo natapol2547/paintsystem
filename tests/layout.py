@@ -10,12 +10,13 @@ ICONS = API.functions["label"].parameters["icon"].enum_items
 class Layout:
     """Accepts what Blender's layout accepts, and records the text and buttons that were drawn."""
 
-    def __init__(self, record, open_panels):
+    def __init__(self, record, open_panels, context=None):
         self.record = record
+        self.context = context
         self.open_panels = open_panels
 
     def __setattr__(self, name, value):
-        assert name in {"record", "open_panels"} or name in API.properties, f"layout has no {name}"
+        assert name in {"record", "open_panels", "context"} or name in API.properties, f"layout has no {name}"
         object.__setattr__(self, name, value)
 
     def __getattr__(self, name):
@@ -32,7 +33,7 @@ class Layout:
         return call
 
     def _child(self):
-        return Layout(self.record, self.open_panels)
+        return Layout(self.record, self.open_panels, self.context)
 
     def _draw(self, name, args, kwargs):
         text = kwargs.get("text")
@@ -74,13 +75,13 @@ class Layout:
         cls = getattr(bpy.types, list_type)
         items = getattr(data, prop)
         ui_list = stand_in(cls, bitflag_filter_item=1 << 30, filter_name="")
-        flags, order = ui_list.filter_items(bpy.context, data, prop)
+        flags, order = ui_list.filter_items(self.context, data, prop)
         assert sorted(order) == list(range(len(items)))
         for _position, item, flag in sorted(zip(order, items, flags), key=lambda entry: entry[0]):
             if flag:
                 line = []
-                ui_list.draw_item(
-                    bpy.context, Layout(line, self.open_panels), data, item, 0, active_data, active_prop, 0, flag)
+                layout = Layout(line, self.open_panels, self.context)
+                ui_list.draw_item(self.context, layout, data, item, 0, active_data, active_prop, 0, flag)
                 self.record.append(" | ".join(line))
 
 
@@ -122,8 +123,8 @@ class Context:
 def draw(cls, width=300, open_panels=()):
     """Draw a panel or menu and return the texts it shows."""
     record = []
-    layout = Layout(record, set(open_panels))
     context = Context(width)
+    layout = Layout(record, set(open_panels), context)
     panel = stand_in(cls, layout=layout)
     window = bpy.context.window_manager.windows[0]
     area = next(area for area in window.screen.areas if area.type == 'VIEW_3D')
