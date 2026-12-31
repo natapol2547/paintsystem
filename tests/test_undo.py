@@ -1,0 +1,144 @@
+"""Undo and redo while painting. Blender before 5.3 needs help from `paint.undo` for these."""
+import random
+
+import bpy
+import pytest
+
+from paint_system.material import find
+from paint_system.nodes import changes
+from paint_system.stack.active import active_channel, active_layer
+from paint_system.stack.read import is_base, rows
+
+ops = bpy.ops.paint_system
+UNDO = ('EXEC_DEFAULT', True)
+SIZE = {"size": 'CUSTOM', "width": 4, "height": 4}
+
+
+def tree():
+    return find.paint_system_tree(bpy.context.object.active_material)
+
+
+def state():
+    """The mode, the layers and what is painted on them."""
+    changes.flush_late()  # Blender's timers do not run in tests
+    bpy.context.view_layer.update()
+    channel = active_channel(tree())
+    return bpy.context.mode, active_layer(tree()).name, channel.is_baked(), [
+        (row.layer.name, row.depth, getattr(row.layer, "opacity", None), painted(row.layer)) for row in rows(channel)]
+
+
+def painted(layer):
+    image = getattr(layer, "image", None)
+    return tuple(round(value) for value in image.pixels[:4]) if image is not None else None
+
+
+def stroke(channel="r"):
+    """Change the active image the way a brush does, with an undo step that only records pixels."""
+    with bpy.context.temp_override(edit_image=active_layer(tree()).image):
+        bpy.ops.image.invert(*UNDO, **{f"invert_{channel}": True})
+
+
+def set_opacity(value):
+    active_layer(tree()).opacity = value
+    bpy.ops.ed.undo_push(message="Opacity")
+
+
+def select(layer):
+    tree().active_layer_index = tree().nodes.find(layer.name)
+    bpy.ops.ed.undo_push(message="Select")
+
+
+@pytest.fixture
+def painting(cube):
+    bpy.context.preferences.edit.undo_steps = 256
+    bpy.ops.ed.undo_push(message="Start")
+    ops.new_image_layer(*UNDO, **SIZE)
+    ops.toggle_paint_mode(*UNDO)
+
+
+@pytest.mark.parametrize("edit", [
+    lambda: set_opacity(0.5),
+    lambda: ops.move_layer(*UNDO, direction='DOWN'),
+    lambda: ops.remove_layer(*UNDO),
+    lambda: ops.new_image_layer(*UNDO, **SIZE),
+    lambda: ops.duplicate_layer(*UNDO),
+    lambda: ops.bake_channel(*UNDO, **SIZE),
+    lambda: ops.merge_layer(*UNDO, direction='DOWN'),
+    lambda: ops.toggle_paint_mode(*UNDO),
+], ids=["opacity", "move", "remove", "new", "duplicate", "bake", "merge", "leave paint mode"])
+def test_undo_an_edit_after_painting(painting, edit):
+    stroke("r")
+    ops.new_image_layer(*UNDO, **SIZE)
+    stroke("g")
+    states = [state()]
+    stroke("a")
+    states.append(state())
+    edit()
+    states.append(state())
+    assert states[2] != states[1]
+
+    for expected in (states[1], states[0]):
+        bpy.ops.ed.undo()
+        assert state() == expected
+    for expected in (states[1], states[2]):
+        bpy.ops.ed.redo()
+        assert state() == expected
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_random_edits(painting, seed):
+    """Every state comes back while going back and forth through random strokes and edits."""
+    pick = random.Random(seed)
+
+    def random_edit():
+        layer = active_layer(tree())
+        kind = pick.choice(["stroke"] * 6 + [
+            "opacity", "select", "move", "remove", "duplicate", "new", "folder", "bake", "mode"])
+        if kind == "stroke":
+            if bpy.context.mode != 'PAINT_TEXTURE' or painted(layer) is None:
+                return False
+            stroke(pick.choice("rgba"))
+        elif kind == "select":
+            other = pick.choice(rows(active_channel(tree()))).layer
+            if other == layer:
+                return False
+            select(other)
+        elif kind == "new":
+            ops.new_image_layer(*UNDO, **SIZE)
+        elif kind == "folder":
+            ops.new_folder(*UNDO)
+        elif kind == "bake":
+            ops.bake_channel(*UNDO, **SIZE)
+            active_channel(tree()).use_bake = False
+            bpy.ops.ed.undo_push(message="Use Baked Image")
+            state()
+        elif kind == "mode":
+            ops.toggle_paint_mode(*UNDO)
+        elif is_base(layer):
+            return False
+        elif kind == "opacity":
+            set_opacity(pick.random())
+        elif kind == "move":
+            ops.move_layer(*UNDO, direction=pick.choice(['UP', 'DOWN']))
+        elif kind == "remove":
+            ops.remove_layer(*UNDO)
+        elif kind == "duplicate":
+            ops.duplicate_layer(*UNDO)
+        return kind
+
+    states = [state()]
+    while len(states) < 20:
+        kind = random_edit()
+        if kind == "bake":
+            states.append(None)  # two steps, and only the second one is compared
+        if kind:
+            states.append(state())
+
+    position = len(states) - 1
+    for direction in [-1] * 12 + [pick.choice([-1, 1]) for _ in range(30)]:
+        if not 0 <= position + direction < len(states):
+            continue
+        (bpy.ops.ed.undo if direction < 0 else bpy.ops.ed.redo)()
+        position += direction
+        now = state()
+        assert states[position] is None or now == states[position]

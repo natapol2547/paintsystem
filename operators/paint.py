@@ -18,6 +18,7 @@ class PAINT_SYSTEM_OT_toggle_paint_mode(Operator):
     def execute(self, context):
         if context.object.mode != 'OBJECT':
             bpy.ops.object.mode_set(mode='OBJECT')
+            canvas.sync()
             return {'FINISHED'}
         bpy.ops.object.mode_set(mode='TEXTURE_PAINT')
         canvas.sync()

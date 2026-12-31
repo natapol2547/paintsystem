@@ -8,6 +8,7 @@ from ..material import find
 from ..nodes import changes
 from ..stack.active import active_channel, active_layer
 from ..stack.read import is_base
+from . import undo
 
 
 class Canvas(NamedTuple):
@@ -38,10 +39,12 @@ def sync():
     view_layer = bpy.context.view_layer
     obj = view_layer.objects.active if view_layer is not None else None
     if obj is None or obj.type != 'MESH' or obj.mode != 'TEXTURE_PAINT':
+        undo.follow(obj.mode if obj is not None else None, None)
         return
     if find.paint_system_tree(obj.active_material) is None:
         return
     canvas = canvas_of(obj.active_material)
+    undo.follow(obj.mode, canvas.image)
     settings = bpy.context.scene.tool_settings.image_paint
     _assign(settings, "mode", 'IMAGE')
     _assign(settings, "canvas", canvas.image)

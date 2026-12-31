@@ -1,4 +1,4 @@
-from bpy.props import PointerProperty, StringProperty
+from bpy.props import IntProperty, PointerProperty, StringProperty
 from bpy.types import NodeTree
 
 from . import changes
@@ -21,6 +21,8 @@ class PaintSystemTree(NodeTree):
     active_channel: StringProperty(
         name="Active Channel", description="Name of the Channel Output node shown in the Layers panel",
         update=changes.notify_owner)
+
+    change_count: IntProperty(description="Shows whether an undo went back over a change to the layers")
 
     @classmethod
     def get_from_context(cls, context):

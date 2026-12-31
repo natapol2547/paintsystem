@@ -7,6 +7,8 @@ _listeners = []
 _waiting = set()
 _pause_depth = 0
 
+is_late = False  # True while telling about changes that came after their undo step was recorded
+
 
 def subscribe(listener):
     """Call `listener(tree)` after changes to a Paint System tree."""
@@ -38,8 +40,17 @@ def notify_soon(tree):
     while it is still updating this one.
     """
     _waiting.add(tree.session_uid)
-    if not bpy.app.timers.is_registered(flush):
-        bpy.app.timers.register(flush, first_interval=0.0)
+    if not bpy.app.timers.is_registered(flush_late):
+        bpy.app.timers.register(flush_late, first_interval=0.0)
+
+
+def flush_late():
+    global is_late
+    is_late = True
+    try:
+        flush()
+    finally:
+        is_late = False
 
 
 def flush():
@@ -66,5 +77,5 @@ def grouped():
 
 def unregister():
     _waiting.clear()
-    if bpy.app.timers.is_registered(flush):
-        bpy.app.timers.unregister(flush)
+    if bpy.app.timers.is_registered(flush_late):
+        bpy.app.timers.unregister(flush_late)
