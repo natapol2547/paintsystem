@@ -194,7 +194,9 @@ class PAINT_SYSTEM_GGT_color_window(GizmoGroup):
 
     @classmethod
     def poll(cls, context):
-        return _is_open(context) and brush.has_color(context)
+        # quad view has four regions, and region_3d is only the one with the perspective view
+        is_main_view = context.region_data == context.space_data.region_3d
+        return _is_open(context) and is_main_view and brush.has_color(context)
 
     def setup(self, _context):
         self.gizmos.new(PAINT_SYSTEM_GT_color_window.bl_idname)
