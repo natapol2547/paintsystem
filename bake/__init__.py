@@ -14,16 +14,21 @@ def bake_channel(material, channel, width, height, uv_map):
     changes.flush()
     group = find.group_node(material)
     objects = objects_to_bake(material, uv_map)
-    image = _bake_image(material, channel, width, height)
+    image = images.new(f"{material.name} {channel.channel_name}", width, height, is_data=is_data(channel))
     alpha = images.new("Alpha", width, height, is_data=True)
     try:
         render_socket(objects, material, group.outputs[channel.channel_name], image, uv_map)
         render_socket(objects, material, group.outputs[f"{channel.channel_name} Alpha"], alpha, uv_map)
         images.set_alpha(image, alpha)
+    except RuntimeError:
+        bpy.data.images.remove(image)
+        raise
     finally:
         bpy.data.images.remove(alpha)
     images.store(image)
     with changes.grouped():
+        if channel.bake_image is not None:
+            images.replace(channel.bake_image, image)
         channel.bake_image = image
         channel.bake_uv_map = uv_map
         channel.use_bake = True
@@ -45,13 +50,3 @@ def objects_to_bake(material, uv_map):
         obj for obj in bpy.context.view_layer.objects
         if obj.type == 'MESH' and uv_map in obj.data.uv_layers
         and any(slot.material == material for slot in obj.material_slots)]
-
-
-def _bake_image(material, channel, width, height):
-    """The image of the last bake, so everything that uses it gets the new one too, or else an empty image."""
-    image = channel.bake_image
-    if image is None:
-        return images.new(f"{material.name} {channel.channel_name}", width, height, is_data=is_data(channel))
-    if tuple(image.size) != (width, height):
-        image.scale(width, height)
-    return image

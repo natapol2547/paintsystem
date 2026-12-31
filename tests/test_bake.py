@@ -84,14 +84,20 @@ def test_bake_leaves_the_scene_alone(plane):
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
-def test_baking_again_updates_the_same_image(plane):
+def test_baking_again_replaces_the_image_everywhere(plane):
     tree = find.paint_system_tree(plane.active_material)
     layer = edit.add_layer(tree, SOLID, "Red", color=RED)
     image = start_bake(plane).bake_image
     assert pixel(image) == RED
+    name = image.name
+    elsewhere = bpy.data.materials.new("Other")
+    elsewhere.use_nodes = True
+    user = elsewhere.node_tree.nodes.new("ShaderNodeTexImage")
+    user.image = image
     layer.color = GREEN
-    channel = start_bake(plane, 64)
-    assert channel.bake_image == image
+    image = start_bake(plane, 64).bake_image
+    assert user.image == image
+    assert [other.name for other in bpy.data.images] == [name]
     assert tuple(image.size) == (64, 64)
     assert pixel(image) == GREEN
 
@@ -231,6 +237,7 @@ def test_undo(plane):
     assert tuple(channel().bake_image.size) == (16, 16)
     bpy.ops.ed.undo()
     assert channel().is_baked()
+    assert tuple(channel().bake_image.size) == (8, 8)
     bpy.ops.ed.undo()
     assert channel().bake_image is None
     assert not any(node.type == 'TEX_IMAGE' for node in channel().id_data.shader_group.nodes)

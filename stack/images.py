@@ -16,6 +16,14 @@ def duplicate(image):
     return image.copy()
 
 
+def replace(old, new):
+    """Use `new` everywhere `old` was used. Undo can bring `old` back, but not pixels that were written over."""
+    name = old.name
+    old.user_remap(new)
+    bpy.data.images.remove(old)
+    new.name = name
+
+
 def export(image, path):
     """Save a PNG copy. Saving the image itself would make it use the new file from then on."""
     copy = duplicate(image)
