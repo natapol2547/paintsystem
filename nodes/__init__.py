@@ -2,9 +2,9 @@
 import bpy
 
 from . import (
-    base, changes, channel_output, folder, image_layer, image_mask, sockets, solid_color_layer, tree)
+    adjustment_layer, base, changes, channel_output, folder, image_layer, image_mask, sockets, solid_color_layer, tree)
 
-LAYER_NODES = image_layer.classes + solid_color_layer.classes + folder.classes
+LAYER_NODES = image_layer.classes + solid_color_layer.classes + adjustment_layer.classes + folder.classes
 MASK_NODES = image_mask.classes
 STACK_END_NODES = base.classes + channel_output.classes
 

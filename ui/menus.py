@@ -22,6 +22,14 @@ class PAINT_SYSTEM_MT_add_layer(Menu):
         layout.operator("paint_system.new_image_layer", text="New Image", **icon("image"))
         layout.operator("paint_system.open_image_layer", text="Open Image", **icon("import"))
         layout.operator("paint_system.new_solid_color_layer", icon='SNAP_FACE')
+        layout.menu("PAINT_SYSTEM_MT_add_adjustment", icon='SHADERFX')
+
+
+class PAINT_SYSTEM_MT_add_adjustment(Menu):
+    bl_label = "Adjustment"
+
+    def draw(self, context):
+        self.layout.operator_enum("paint_system.new_adjustment_layer", "adjustment")
 
 
 class PAINT_SYSTEM_MT_layer(Menu):
@@ -79,6 +87,7 @@ class PAINT_SYSTEM_MT_add_channel(Menu):
 
 classes = (
     PAINT_SYSTEM_MT_add_layer,
+    PAINT_SYSTEM_MT_add_adjustment,
     PAINT_SYSTEM_MT_layer,
     PAINT_SYSTEM_MT_material,
     PAINT_SYSTEM_MT_channel,

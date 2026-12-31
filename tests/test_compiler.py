@@ -493,3 +493,52 @@ def test_one_mask_on_two_layers(tree, render):
     shared = mask(tree, top, 0.5)
     tree.links.new(shared.outputs["Mask"], bottom.inputs["Mask"])
     assert render("Color Alpha") == (0.75, 0.75, 0.75)
+
+
+def adjustment(kind, **settings):
+    return "PaintSystemAdjustmentLayerNode", {"adjustment": kind, **settings}
+
+
+@pytest.mark.parametrize("layer, expected", [
+    (adjustment('INVERT'), (0.0, 1.0, 1.0)),
+    (adjustment('HUE_SATURATION', hue=0.5 + 1 / 3), (0.0, 1.0, 0.0)),
+    (adjustment('HUE_SATURATION', value=0.5), (0.5, 0.0, 0.0)),
+    (adjustment('BRIGHTNESS_CONTRAST', brightness=0.25), (1.25, 0.25, 0.25)),
+    (adjustment('INVERT', opacity=0.5), (0.5, 0.5, 0.5)),
+])
+def test_adjustment(tree, render, layer, expected):
+    stack(tree, solid(RED), layer)
+    assert render() == expected
+
+
+def test_gamma(tree, render):
+    stack(tree, solid(GRAY), adjustment('GAMMA', gamma=2.0))
+    assert render() == (0.25, 0.25, 0.25)
+
+
+def test_adjustment_keeps_the_alpha_below(tree, render):
+    stack(tree, solid(RED, opacity=0.5), adjustment('INVERT'))
+    assert render("Color Alpha") == (0.5, 0.5, 0.5)
+
+
+def test_clipped_adjustment_changes_only_the_layer_below(tree, render):
+    stack(tree, solid(RED), solid(GREEN, opacity=0.5), adjustment('INVERT', clip=True))
+    assert render() == (1.0, 0.0, 0.5)
+
+
+def test_masked_adjustment(tree, render):
+    _bottom, top = stack(tree, solid(RED), adjustment('INVERT'))
+    mask(tree, top, 0.25)
+    assert render() == (0.75, 0.25, 0.25)
+
+
+def test_adjustment_with_nothing_below(tree, render):
+    stack(tree, adjustment('INVERT'))
+    assert render("Color Alpha") == (0.0, 0.0, 0.0)
+
+
+def test_adjustment_in_folders(tree, render):
+    node = folder(tree, [adjustment('INVERT')], solid(RED))
+    assert render() == (0.0, 1.0, 1.0)
+    node.blend_mode = 'MIX'
+    assert render() == RED[:3]

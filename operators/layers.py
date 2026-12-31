@@ -6,6 +6,7 @@ from bpy.types import Operator
 from bpy_extras.io_utils import ImportHelper
 
 from ..material.uv import ensure_uv_map
+from ..nodes.adjustment_layer import ADJUSTMENTS, PaintSystemAdjustmentLayerNode
 from ..nodes.folder import PaintSystemFolderNode
 from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..nodes.solid_color_layer import PaintSystemSolidColorLayerNode
@@ -105,6 +106,23 @@ class PAINT_SYSTEM_OT_new_solid_color_layer(AddsLayer, Operator):
         return {'FINISHED'}
 
 
+class PAINT_SYSTEM_OT_new_adjustment_layer(AddsLayer, Operator):
+    """Add a layer that changes the colors below it"""
+    bl_idname = "paint_system.new_adjustment_layer"
+    bl_label = "Adjustment"
+
+    adjustment: EnumProperty(name="Adjustment", items=ADJUSTMENTS)
+
+    def execute(self, context):
+        tree = self.tree(context)
+        if tree is None:
+            return {'CANCELLED'}
+        name = next(name for idname, name, _description in ADJUSTMENTS if idname == self.adjustment)
+        edit.add_layer(
+            tree, PaintSystemAdjustmentLayerNode.bl_idname, next_name(tree, name), adjustment=self.adjustment)
+        return {'FINISHED'}
+
+
 class PAINT_SYSTEM_OT_new_folder(AddsLayer, Operator):
     """Add a folder to group layers in"""
     bl_idname = "paint_system.new_folder"
@@ -182,6 +200,7 @@ classes = (
     PAINT_SYSTEM_OT_new_image_layer,
     PAINT_SYSTEM_OT_open_image_layer,
     PAINT_SYSTEM_OT_new_solid_color_layer,
+    PAINT_SYSTEM_OT_new_adjustment_layer,
     PAINT_SYSTEM_OT_new_folder,
     PAINT_SYSTEM_OT_remove_layer,
     PAINT_SYSTEM_OT_duplicate_layer,

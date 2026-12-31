@@ -2,7 +2,7 @@
 from ..nodes.common import RESULT
 from ..nodes.folder import CONTENTS, PASS_THROUGH
 from ..nodes.plan import GROUP_INPUT, GROUP_OUTPUT, LayerColor, Output, Plan
-from ..stack.read import channel_outputs, is_base, is_folder, layers, mask_of
+from ..stack.read import channel_outputs, is_adjustment, is_base, is_folder, layers, mask_of
 from .blend import CLEAR, add_blend, add_clipped, add_fade
 
 COLUMN = 300.0
@@ -80,30 +80,38 @@ class _Stack:
                 return below
             return add_fade(
                 self.plan, key, layer.label, inside, below, layer.opacity, self._mask(layer), self._place())
-        content = self._content(layer)
+        content = self._content(layer, below)
         if content is None:
             return below
         for above in clipped:
             if above.mute:
                 continue
-            clipped_content = self._content(above)
+            clipped_content = self._content(above, content)
             if clipped_content is not None:
                 content = add_clipped(
                     self.plan, self._key(above), above.label, clipped_content, content,
                     _mode(above), above.opacity, self._place())
         if is_base(layer):
             return content
+        if is_adjustment(layer):
+            return add_clipped(
+                self.plan, key, layer.label, content, below, layer.blend_mode, layer.opacity, self._place())
         return add_blend(
             self.plan, key, layer.label, content, below, _mode(layer), layer.opacity, self._place())
 
-    def _content(self, layer):
-        """The color of a layer on its own, with its mask applied."""
+    def _content(self, layer, below):
+        """The color of a layer with its mask applied, before it is blended. Only adjustments use `below`."""
         if is_base(layer):
             return LayerColor(
                 Output(GROUP_INPUT, socket_key(self.channel, "color", 'INPUT')),
                 Output(GROUP_INPUT, socket_key(self.channel, "alpha", 'INPUT')))
         if is_folder(layer):
             content = self.add(layer.inputs[CONTENTS], below=None)
+        elif is_adjustment(layer):
+            if below is None:
+                return None
+            color = layer.add_adjustment(self.plan, self._key(layer), below.color, self._place())
+            content = LayerColor(color, 1.0)
         else:
             content = layer.add_shader_nodes(self.plan, self._key(layer), self._place())
         mask = self._mask(layer)

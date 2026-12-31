@@ -75,6 +75,7 @@ def test_layers_are_listed_in_order(cube, width):
 
 def test_every_kind_of_layer(cube):
     ops.new_image_layer(size='CUSTOM', width=8, height=8)
+    ops.new_adjustment_layer(adjustment='GAMMA')
     ops.new_folder()
     ops.new_solid_color_layer()
     ops.add_mask(size='CUSTOM', width=8, height=8)
@@ -120,7 +121,7 @@ def test_channels_and_menus(cube):
     ops.add_channel(name="Roughness")
     assert "Roughness" in main()
     assert "Color" in main(open_panels=EVERY_PANEL)
-    for name in ("add_layer", "layer", "material", "channel", "add_channel"):
+    for name in ("add_layer", "add_adjustment", "layer", "material", "channel", "add_channel"):
         assert draw(getattr(bpy.types, f"PAINT_SYSTEM_MT_{name}"))
 
 

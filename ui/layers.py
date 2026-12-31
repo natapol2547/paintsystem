@@ -6,7 +6,7 @@ from ..nodes.solid_color_layer import PaintSystemSolidColorLayerNode
 from ..operators.common import current_tree, mesh_object
 from ..paint.canvas import canvas_of
 from ..stack.active import active_channel, active_layer
-from ..stack.read import is_base, is_folder, mask_of, rows, visible_rows
+from ..stack.read import is_adjustment, is_base, is_folder, mask_of, rows, visible_rows
 from .icons import icon
 from .main import SidebarPanel
 
@@ -92,6 +92,8 @@ def _draw_type_icon(row, layer):
         swatch = row.row(align=True)
         swatch.ui_units_x = 1.0
         swatch.prop(layer, "color", text="")
+    elif is_adjustment(layer):
+        row.label(icon='SHADERFX')
     else:
         row.label(**_image_icon(row, getattr(layer, "image", None)))
 
@@ -238,8 +240,8 @@ def _draw_settings(layout, context, tree, layer):
         header.label(text="Image", **icon("image"))
         if image is not None:
             _draw_image(image, context, layer)
-    elif layer.bl_idname == PaintSystemSolidColorLayerNode.bl_idname:
-        settings.box().prop(layer, "color")
+    elif not is_folder(layer):
+        layer.draw_content(context, settings.box())
     _draw_mask(settings, context, tree, layer)
 
 

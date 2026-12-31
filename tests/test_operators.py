@@ -46,6 +46,11 @@ def test_layer_buttons(cube):
     assert labels() == ["Solid Color 1", "Solid Color 2 Copy", "Solid Color 2", "Base"]
 
 
+def test_adjustment_is_named_after_its_type(cube):
+    ops.new_adjustment_layer(adjustment='BRIGHTNESS_CONTRAST')
+    assert labels() == ["Brightness/Contrast 1", "Base"]
+
+
 def test_open_image(cube, tmp_path):
     image = bpy.data.images.new("Picture", 8, 8)
     image.filepath_raw = str(tmp_path / "picture.png")

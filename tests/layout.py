@@ -47,8 +47,9 @@ class Layout:
             for operator in (kwargs.get("new"), kwargs.get("open")):
                 assert operator is None or _operator(operator)
             text = getattr(owner, prop) if prop == "label" else prop
-        elif name in {"operator", "operator_menu_enum"}:
+        elif name in {"operator", "operator_menu_enum", "operator_enum"}:
             properties = _operator(args[0])
+            assert name == "operator" or args[1] in properties.properties
             self.record.append(text or properties.name)
             return OperatorProperties(properties)
         elif name in {"menu", "popover"}:
