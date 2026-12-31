@@ -12,7 +12,8 @@ import numpy as np
 from bpy.app.handlers import persistent
 
 from ..material import find
-from ..nodes import changes
+from ..nodes import LAYER_NODES, changes
+from ..nodes.base import PaintSystemBaseNode
 from ..nodes.tree import is_paint_system_tree
 
 LOSES_STROKES = bpy.app.version < (5, 3, 0)
@@ -189,10 +190,11 @@ def register():
         return
     changes.subscribe(_on_tree_change)
     if SKIPS_CHANGES:
-        for name in ("mute", "label"):
-            bpy.msgbus.subscribe_rna(
-                key=(bpy.types.Node, name), owner=_node_properties, args=(), notify=_on_node_property,
-                options={'PERSISTENT'})
+        for cls in (*LAYER_NODES, PaintSystemBaseNode):  # only this exact type, so bpy.types.Node does nothing
+            for name in ("mute", "label"):
+                bpy.msgbus.subscribe_rna(
+                    key=(cls, name), owner=_node_properties, args=(), notify=_on_node_property,
+                    options={'PERSISTENT'})
     for handlers, function in _handlers:
         handlers.append(function)
 
