@@ -1,0 +1,191 @@
+from pathlib import Path
+
+import bpy
+from bpy.props import EnumProperty, IntProperty, StringProperty
+from bpy.types import Operator
+from bpy_extras.io_utils import ImportHelper
+
+from ..material.uv import ensure_uv_map
+from ..nodes.folder import PaintSystemFolderNode
+from ..nodes.image_layer import PaintSystemImageLayerNode
+from ..nodes.solid_color_layer import PaintSystemSolidColorLayerNode
+from ..stack import edit, images
+from ..stack.read import is_folder, rows
+from ..stack.active import active_channel
+from .common import AddsLayer, EditsLayer, current_layer, current_tree, is_data_channel, mesh_object
+
+SIZES = [(str(size), str(size), f"{size} x {size} pixels") for size in (1024, 2048, 4096, 8192)]
+
+
+class NewImage:
+    """Settings shared by operators that create an image."""
+    size: EnumProperty(name="Size", items=[*SIZES, ('CUSTOM', "Custom", "Set width and height")], default='2048')
+    width: IntProperty(name="Width", default=2048, min=1, soft_max=16384, subtype='PIXEL')
+    height: IntProperty(name="Height", default=2048, min=1, soft_max=16384, subtype='PIXEL')
+
+    def draw_size(self, layout):
+        layout.row(align=True).prop(self, "size", expand=True)
+        if self.size == 'CUSTOM':
+            column = layout.column(align=True)
+            column.prop(self, "width")
+            column.prop(self, "height")
+
+    def pixels(self):
+        return (self.width, self.height) if self.size == 'CUSTOM' else (int(self.size), int(self.size))
+
+
+def next_name(tree, name):
+    """The first of "Image 1", "Image 2" and so on that the active channel does not use yet."""
+    channel = active_channel(tree) if tree is not None else None
+    used = {row.layer.label for row in rows(channel)}
+    return next(f"{name} {number}" for number in range(1, len(used) + 2) if f"{name} {number}" not in used)
+
+
+class PAINT_SYSTEM_OT_new_image_layer(AddsLayer, NewImage, Operator):
+    """Add an empty layer to paint on"""
+    bl_idname = "paint_system.new_image_layer"
+    bl_label = "New Image Layer"
+
+    name: StringProperty(name="Name", description="Name of the layer and its image")
+
+    def invoke(self, context, event):
+        self.name = next_name(current_tree(context), "Image")
+        return context.window_manager.invoke_props_dialog(self, width=300)
+
+    def draw(self, context):
+        layout = self.layout
+        layout.prop(self, "name")
+        self.draw_size(layout)
+
+    def execute(self, context):
+        tree = self.tree(context)
+        if tree is None:
+            return {'CANCELLED'}
+        obj = mesh_object(context)
+        name = self.name or next_name(tree, "Image")
+        image = images.new(f"{obj.active_material.name} {name}", *self.pixels(), is_data=is_data_channel(tree))
+        edit.add_layer(
+            tree, PaintSystemImageLayerNode.bl_idname, name, image=image, uv_map=ensure_uv_map(obj))
+        return {'FINISHED'}
+
+
+class PAINT_SYSTEM_OT_open_image_layer(AddsLayer, ImportHelper, Operator):
+    """Add a layer from an image file"""
+    bl_idname = "paint_system.open_image_layer"
+    bl_label = "Open Image"
+
+    filter_image: bpy.props.BoolProperty(default=True, options={'HIDDEN'})
+    filter_folder: bpy.props.BoolProperty(default=True, options={'HIDDEN'})
+
+    def execute(self, context):
+        try:
+            image = bpy.data.images.load(self.filepath, check_existing=True)
+        except RuntimeError as error:
+            self.report({'ERROR'}, str(error))
+            return {'CANCELLED'}
+        tree = self.tree(context)
+        if tree is None:
+            return {'CANCELLED'}
+        edit.add_layer(
+            tree, PaintSystemImageLayerNode.bl_idname, Path(self.filepath).stem, image=image,
+            uv_map=ensure_uv_map(mesh_object(context)))
+        return {'FINISHED'}
+
+
+class PAINT_SYSTEM_OT_new_solid_color_layer(AddsLayer, Operator):
+    """Add a layer filled with one color"""
+    bl_idname = "paint_system.new_solid_color_layer"
+    bl_label = "Solid Color"
+
+    def execute(self, context):
+        tree = self.tree(context)
+        if tree is None:
+            return {'CANCELLED'}
+        edit.add_layer(tree, PaintSystemSolidColorLayerNode.bl_idname, next_name(tree, "Solid Color"))
+        return {'FINISHED'}
+
+
+class PAINT_SYSTEM_OT_new_folder(AddsLayer, Operator):
+    """Add a folder to group layers in"""
+    bl_idname = "paint_system.new_folder"
+    bl_label = "Folder"
+
+    def execute(self, context):
+        tree = self.tree(context)
+        if tree is None:
+            return {'CANCELLED'}
+        edit.add_layer(tree, PaintSystemFolderNode.bl_idname, next_name(tree, "Folder"))
+        return {'FINISHED'}
+
+
+class PAINT_SYSTEM_OT_remove_layer(EditsLayer, Operator):
+    """Remove the active layer. A folder is removed with everything in it"""
+    bl_idname = "paint_system.remove_layer"
+    bl_label = "Remove Layer"
+
+    def execute(self, context):
+        edit.remove_layer(current_tree(context), current_layer(context))
+        return {'FINISHED'}
+
+
+class PAINT_SYSTEM_OT_duplicate_layer(EditsLayer, Operator):
+    """Copy the active layer and its image"""
+    bl_idname = "paint_system.duplicate_layer"
+    bl_label = "Duplicate Layer"
+
+    def execute(self, context):
+        edit.duplicate_layer(current_tree(context), current_layer(context))
+        return {'FINISHED'}
+
+
+class PAINT_SYSTEM_OT_move_layer(EditsLayer, Operator):
+    """Move the active layer one row. It goes into open folders and out of them at the edge"""
+    bl_idname = "paint_system.move_layer"
+    bl_label = "Move Layer"
+
+    direction: EnumProperty(items=[('UP', "Up", ""), ('DOWN', "Down", "")])
+
+    def execute(self, context):
+        edit.move_layer(current_tree(context), current_layer(context), self.direction)
+        return {'FINISHED'}
+
+
+class PAINT_SYSTEM_OT_group_layer(EditsLayer, Operator):
+    """Put the active layer in a new folder"""
+    bl_idname = "paint_system.group_layer"
+    bl_label = "Move to New Folder"
+
+    def execute(self, context):
+        tree = current_tree(context)
+        edit.group_layer(tree, current_layer(context), next_name(tree, "Folder"))
+        return {'FINISHED'}
+
+
+class PAINT_SYSTEM_OT_ungroup(EditsLayer, Operator):
+    """Replace the active folder with the layers in it"""
+    bl_idname = "paint_system.ungroup"
+    bl_label = "Ungroup"
+
+    @classmethod
+    def poll_layer(cls, context, layer):
+        if not is_folder(layer):
+            cls.poll_message_set("Select a folder")
+            return False
+        return True
+
+    def execute(self, context):
+        edit.ungroup(current_tree(context), current_layer(context))
+        return {'FINISHED'}
+
+
+classes = (
+    PAINT_SYSTEM_OT_new_image_layer,
+    PAINT_SYSTEM_OT_open_image_layer,
+    PAINT_SYSTEM_OT_new_solid_color_layer,
+    PAINT_SYSTEM_OT_new_folder,
+    PAINT_SYSTEM_OT_remove_layer,
+    PAINT_SYSTEM_OT_duplicate_layer,
+    PAINT_SYSTEM_OT_move_layer,
+    PAINT_SYSTEM_OT_group_layer,
+    PAINT_SYSTEM_OT_ungroup,
+)

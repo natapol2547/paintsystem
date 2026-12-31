@@ -1,0 +1,74 @@
+from bpy.props import StringProperty
+from bpy.types import Operator
+
+from ..material import find, setup
+from ..stack.active import active_channel, select_channel
+from ..stack.read import channel_outputs
+from .common import current_tree, mesh_object
+
+
+class PAINT_SYSTEM_OT_add_channel(Operator):
+    """Paint another input of the material"""
+    bl_idname = "paint_system.add_channel"
+    bl_label = "Add Channel"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    name: StringProperty()
+
+    @classmethod
+    def poll(cls, context):
+        return current_tree(context) is not None
+
+    def execute(self, context):
+        material = mesh_object(context).active_material
+        if self.name not in find.available_channels(material):
+            self.report({'ERROR'}, f'The material has no free "{self.name}" input')
+            return {'CANCELLED'}
+        setup.add_channel(material, self.name)
+        return {'FINISHED'}
+
+
+class PAINT_SYSTEM_OT_remove_channel(Operator):
+    """Remove the active channel and all its layers"""
+    bl_idname = "paint_system.remove_channel"
+    bl_label = "Remove Channel"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        tree = current_tree(context)
+        if tree is None or len(channel_outputs(tree)) < 2:
+            cls.poll_message_set("Use Remove Paint System to remove the last channel")
+            return False
+        return True
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_confirm(self, event)
+
+    def execute(self, context):
+        setup.remove_channel(mesh_object(context).active_material, active_channel(current_tree(context)))
+        return {'FINISHED'}
+
+
+class PAINT_SYSTEM_OT_select_channel(Operator):
+    """Show the layers of this channel"""
+    bl_idname = "paint_system.select_channel"
+    bl_label = "Select Channel"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    name: StringProperty(name="Channel", description="Name of its Channel Output node")
+
+    @classmethod
+    def poll(cls, context):
+        return current_tree(context) is not None
+
+    def execute(self, context):
+        tree = current_tree(context)
+        channel = tree.nodes.get(self.name)
+        if channel is None:
+            return {'CANCELLED'}
+        select_channel(tree, channel)
+        return {'FINISHED'}
+
+
+classes = (PAINT_SYSTEM_OT_add_channel, PAINT_SYSTEM_OT_remove_channel, PAINT_SYSTEM_OT_select_channel)
