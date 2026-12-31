@@ -101,6 +101,58 @@ def test_undo_an_edit_after_painting(painting, edit):
         assert state() == expected
 
 
+def hide():
+    active_layer(tree()).mute = True
+    finish_node_property()
+
+
+def rename():
+    active_layer(tree()).label = "Renamed"
+    finish_node_property()
+
+
+def finish_node_property():
+    if undo.SKIPS_CHANGES:
+        undo._on_node_property()  # Blender only calls this for edits in its interface
+    finish_property()
+
+
+def add_image():
+    bpy.ops.image.new(*UNDO, name="Unrelated", width=4, height=4)
+
+
+def change_shader():
+    find.surface(bpy.context.object.active_material).inputs["Roughness"].default_value = 0.9
+    bpy.ops.ed.undo_push(message="Roughness")
+
+
+OTHER_CHANGES = [hide, rename, add_image]
+if not undo.SKIPS_CHANGES:  # there is no step for shader values while painting in those versions
+    OTHER_CHANGES.append(change_shader)
+
+
+@pytest.mark.parametrize("change", OTHER_CHANGES)
+def test_undo_a_change_that_is_not_made_by_an_operator_of_ours(painting, change):
+    """The strokes are on a second layer, because Blender keeps those on the first one."""
+    stroke("r")
+    ops.new_image_layer(*UNDO, **SIZE)
+    states = [state()]
+    for channel in "ga":
+        stroke(channel)
+        states.append(state())
+    strokes = painted(active_layer(tree()))
+    change()
+    state()
+    bpy.ops.ed.undo()
+    assert painted(active_layer(tree())) == strokes
+    assert state() == states[2]
+    bpy.ops.ed.redo()
+    assert painted(active_layer(tree())) == strokes
+    for expected in states[::-1]:
+        bpy.ops.ed.undo()
+        assert state() == expected
+
+
 @pytest.mark.parametrize("seed", range(6))
 def test_random_edits(painting, seed):
     """Every state comes back while going back and forth through random strokes and edits."""

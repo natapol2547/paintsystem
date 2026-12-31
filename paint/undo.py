@@ -11,6 +11,7 @@ import bpy
 import numpy as np
 from bpy.app.handlers import persistent
 
+from ..material import find
 from ..nodes import changes
 from ..nodes.tree import is_paint_system_tree
 
@@ -29,6 +30,7 @@ _canvas = None  # session_uid of the image the brush is on
 _pixels = {}  # what each painted image looks like now, by session_uid
 _images = {}  # the state of those images before the undo
 _file = None  # and the state of the file
+_node_properties = object()  # owns the subscriptions to the eye and the name of a layer
 
 
 def follow(mode, image):
@@ -84,8 +86,22 @@ def _after(*_args):
 
 
 def _file_state():
-    steps = {tree.session_uid: tree.change_count for tree in bpy.data.node_groups if is_paint_system_tree(tree)}
-    return steps, bpy.context.mode
+    """Everything that is likely to change while painting, to tell a step over a change from one over a stroke."""
+    trees = [
+        (tree.session_uid, tree.change_count, [(node.label, node.mute) for node in tree.nodes])
+        for tree in bpy.data.node_groups if is_paint_system_tree(tree)]
+    images = sum(image.type in {'IMAGE', 'UV_TEST'} and image.library is None for image in bpy.data.images)
+    return bpy.context.mode, trees, images, _shader_values()
+
+
+def _shader_values():
+    """What is typed into the nodes of the active material."""
+    obj = bpy.context.view_layer.objects.active
+    material = obj.active_material if obj is not None else None
+    if material is None or material.node_tree is None:
+        return []
+    values = [getattr(socket, "default_value", None) for node in material.node_tree.nodes for socket in node.inputs]
+    return [tuple(value) if isinstance(value, bpy.types.bpy_prop_array) else value for value in values]
 
 
 def _has_lost_strokes(before, after):
@@ -113,6 +129,15 @@ def _on_tree_change(tree):
     _stop_waiting()
     if changes.cause == 'PROPERTY' and _skips_changes():
         bpy.app.timers.register(_record_property, first_interval=SETTLED)
+
+
+def _on_node_property():
+    """The eye and the name of a layer are Blender's own properties, so they do not come with an update."""
+    obj = bpy.context.view_layer.objects.active
+    tree = find.paint_system_tree(obj.active_material) if obj is not None else None
+    if tree is not None:
+        with changes.caused_by('PROPERTY'):
+            _on_tree_change(tree)
 
 
 def _skips_changes():
@@ -163,6 +188,11 @@ def register():
     if not LOSES_STROKES:
         return
     changes.subscribe(_on_tree_change)
+    if SKIPS_CHANGES:
+        for name in ("mute", "label"):
+            bpy.msgbus.subscribe_rna(
+                key=(bpy.types.Node, name), owner=_node_properties, args=(), notify=_on_node_property,
+                options={'PERSISTENT'})
     for handlers, function in _handlers:
         handlers.append(function)
 
@@ -172,5 +202,6 @@ def unregister():
         return
     for handlers, function in _handlers:
         handlers.remove(function)
+    bpy.msgbus.clear_by_owner(_node_properties)
     changes.unsubscribe(_on_tree_change)
     _forget()
