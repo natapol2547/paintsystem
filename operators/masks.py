@@ -1,10 +1,10 @@
-from bpy.props import EnumProperty
+from bpy.props import EnumProperty, StringProperty
 from bpy.types import Operator
 
 from ..material.uv import ensure_uv_map
 from ..nodes.image_mask import PaintSystemImageMaskNode
 from ..stack import edit, images
-from ..stack.active import select
+from ..stack.active import active_layer, select
 from ..stack.read import mask_of
 from .common import EditsLayer, current_layer, current_tree, mesh_object
 from .layers import NewImage
@@ -66,15 +66,19 @@ class PAINT_SYSTEM_OT_paint_target(Operator):
     bl_label = "Paint On"
     bl_options = {'REGISTER', 'UNDO'}
 
+    layer: StringProperty(name="Layer", description="Name of the layer node. Empty uses the active layer")
     target: EnumProperty(items=[('LAYER', "Layer", "Paint the layer"), ('MASK', "Mask", "Paint the mask")])
 
     @classmethod
     def poll(cls, context):
-        return current_layer(context) is not None
+        return current_tree(context) is not None
 
     def execute(self, context):
-        layer = current_layer(context)
-        select(current_tree(context), layer if self.target == 'LAYER' else mask_of(layer) or layer)
+        tree = current_tree(context)
+        layer = tree.nodes.get(self.layer) or active_layer(tree)
+        if layer is None:
+            return {'CANCELLED'}
+        select(tree, layer if self.target == 'LAYER' else mask_of(layer) or layer)
         return {'FINISHED'}
 
 

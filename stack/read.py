@@ -67,6 +67,18 @@ def rows(channel):
     return found
 
 
+def visible_rows(channel):
+    """The rows that are not inside a closed folder."""
+    found = []
+    closed = set()
+    for row in rows(channel):
+        if row.folder is not None and (not row.folder.expanded or row.folder.name in closed):
+            closed.add(row.layer.name)
+        else:
+            found.append(row)
+    return found
+
+
 def row_of(channel, layer):
     return next((row for row in rows(channel) if row.layer == layer), None)
 
