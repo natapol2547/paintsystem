@@ -172,6 +172,18 @@ def test_light_theme_icons_have_a_normal_version():
     assert dark and dark <= names
 
 
+def test_warning_near_the_image_limit_of_eevee(cube):
+    ops.new_image_layer(size='CUSTOM', width=4, height=4)
+    for _copy in range(26):
+        ops.duplicate_layer()
+    warning = "Merge or bake layers, or it may turn pink"
+    ops.copy_layer()
+    ops.paste_linked_layers()
+    assert warning not in layers()
+    ops.duplicate_layer()
+    assert warning in layers()
+
+
 def test_brush_and_color(cube):
     ops.new_image_layer(size='CUSTOM', width=8, height=8)
     assert "Brush" not in main()

@@ -18,6 +18,7 @@ BUTTON = 1.3
 ROW = 1.5
 SWATCH = 0.8
 NARROW = 12.0
+IMAGE_LIMIT = 28  # EEVEE renders 30 or 31 images in a material, depending on the version, and the shader uses some too
 
 # Widths in a row of the list, in units.
 INDENT = 0.7
@@ -225,6 +226,7 @@ class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
             _draw_bake(layout, context, channel)
         if channel.is_baked():
             return
+        _draw_image_limit(layout, tree)
         layer = active_layer(tree)
         box = layout.box()
         if layer is not None:
@@ -281,6 +283,15 @@ def _draw_bake(layout, context, channel):
         box.label(text=image.name, **_image_icon(box, image, "image"))
         box.label(text="{} x {} pixels".format(*image.size), icon='BLANK1')
         box.label(text="Turn off to edit layers", icon='INFO')
+
+
+def _draw_image_limit(layout, tree):
+    images = {node.image for node in tree.shader_group.nodes if node.bl_idname == "ShaderNodeTexImage"}
+    if len(images) < IMAGE_LIMIT:
+        return
+    warning = layout.column(align=True)
+    warning.label(text=f"{len(images)} images are close to the limit of EEVEE", icon='ERROR')
+    warning.label(text="Merge or bake layers, or it may turn pink", icon='BLANK1')
 
 
 def _draw_blending(layout, context, layer):
