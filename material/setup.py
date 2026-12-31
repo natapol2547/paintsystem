@@ -4,7 +4,7 @@ import bpy
 from ..nodes import changes
 from ..nodes.channel_output import alpha_socket
 from ..nodes.tree import TREE_IDNAME
-from ..stack import edit, images
+from ..stack import edit, guides, images
 from ..stack.read import channel_outputs
 from . import find, preview
 
@@ -68,8 +68,11 @@ def remove(material):
         _disconnect_channel(material, channel.channel_name)
     material.node_tree.nodes.remove(group)
     if not find.materials_using(tree):
+        used = {getattr(node, "object", None) for node in tree.nodes}
         bpy.data.node_groups.remove(tree)
         bpy.data.node_groups.remove(shader_group)
+        for guide in used:
+            guides.remove_unused(guide)
 
 
 def make_single_user(material):
@@ -83,6 +86,8 @@ def make_single_user(material):
                     setattr(node, name, images.duplicate(getattr(node, name)))
             if getattr(node, "node_group", None) is not None:
                 node.node_group = node.node_group.copy()
+            if getattr(node, "object", None) is not None:
+                node.object = guides.duplicate(node.object)
         changes.notify(tree)
 
     links = material.node_tree.links

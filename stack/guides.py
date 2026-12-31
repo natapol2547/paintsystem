@@ -35,6 +35,16 @@ def new(name, obj, kind):
     return guide
 
 
+def duplicate(guide):
+    """A guide of its own for the copy of a layer. Objects that the artist picked are shared."""
+    if guide is None or MARK not in guide:
+        return guide
+    copy = guide.copy()
+    for collection in guide.users_collection:
+        collection.objects.link(copy)
+    return copy
+
+
 def show(guide, obj):
     """Put a guide in the collection of its object, if it is not in the scene."""
     if guide.users_collection:

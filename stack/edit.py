@@ -338,6 +338,8 @@ def _copy_settings(node, copy):
             value = images.duplicate(value)
         elif prop.identifier == "node_group" and value is not None:
             value = value.copy()
+        elif prop.identifier == "object":
+            value = guides.duplicate(value)
         setattr(copy, prop.identifier, value)
 
 

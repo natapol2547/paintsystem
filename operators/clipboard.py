@@ -2,7 +2,7 @@ from bpy.types import Operator
 
 from ..material.uv import ensure_uv_map
 from ..nodes.common import RESULT
-from ..stack import clipboard, edit
+from ..stack import clipboard, edit, guides
 from ..stack.read import is_base, layers, with_masks
 from .common import AddsLayer, current_channel, current_layer, current_tree, mesh_object
 
@@ -58,7 +58,7 @@ class PAINT_SYSTEM_OT_paste_layers(AddsLayer, Operator):
         tree = self.tree(context)
         if tree is None:
             return {'CANCELLED'}
-        _use_uv_maps_of(mesh_object(context), edit.paste_layers(tree, clipboard.copied_layers()))
+        _fit_to(mesh_object(context), edit.paste_layers(tree, clipboard.copied_layers()))
         return {'FINISHED'}
 
 
@@ -87,11 +87,14 @@ def _layers_of(channel):
     return [layer for layer in layers(channel.inputs[RESULT]) if not is_base(layer)] if channel is not None else []
 
 
-def _use_uv_maps_of(obj, pasted):
-    """Layers from another object can name a UV map that this one does not have."""
+def _fit_to(obj, pasted):
+    """Layers from another object can use a UV map that this one does not have, and gradients follow the other one."""
     for node in with_masks(pasted):
         if getattr(node, "uv_map", "") and node.uv_map not in obj.data.uv_layers:
             node.uv_map = ensure_uv_map(obj)
+        guide = getattr(node, "object", None)
+        if guide is not None and guides.MARK in guide:
+            guide.parent = obj
 
 
 classes = (

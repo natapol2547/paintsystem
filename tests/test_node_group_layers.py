@@ -66,20 +66,63 @@ def test_gradient_goes_up_a_tall_mesh(cube):
     assert tuple(guide.scale) == pytest.approx((2.0, 2.0, 2.0))
 
 
-def test_guide_is_removed_with_the_last_layer_that_uses_it(cube):
-    ops.new_gradient_layer()
-    guide = active_layer(tree()).object.name
-    ops.duplicate_layer()
-    assert active_layer(tree()).object.name == guide
-    ops.remove_layer()
-    assert guide in bpy.data.objects
-    ops.remove_layer()
-    assert guide not in bpy.data.objects
+def guides():
+    return [obj for obj in bpy.data.objects if obj.type == 'EMPTY']
 
-    ops.new_texture_layer()
+
+def test_each_copy_has_a_guide_of_its_own(cube):
+    ops.new_gradient_layer(gradient='LINEAR')
+    guide = active_layer(tree()).object
+    guide.location.z = 0.5
+    ops.duplicate_layer()
+    copy = active_layer(tree()).object
+    assert copy != guide
+    assert (copy.parent, copy.matrix_world) == (guide.parent, guide.matrix_world)
+    assert copy.users_collection == guide.users_collection
+    ops.remove_layer()
+    assert guides() == [guide]
+    active_layer(tree()).object = cube
+    ops.duplicate_layer()
+    assert active_layer(tree()).object == cube
+
+
+def test_guide_is_removed_with_the_last_layer_that_uses_it(cube):
+    ops.new_gradient_layer(gradient='LINEAR')
+    guide = active_layer(tree()).object
+    ops.copy_layer()
+    ops.paste_linked_layers()
+    ops.remove_layer()
+    assert guides() == [guide]
+    ops.remove_layer()
+    assert guides() == []
+
+    ops.new_gradient_layer(gradient='LINEAR')
     active_layer(tree()).object = cube
     ops.remove_layer()
     assert cube.name in bpy.data.objects
+
+
+def test_removing_paint_system_removes_its_guides(cube):
+    ops.new_gradient_layer(gradient='LINEAR')
+    first = cube.active_material
+    cube.active_material = second = first.copy()
+    ops.make_single_user()
+    assert len(guides()) == 2
+    setup.remove(second)
+    assert len(guides()) == 1
+    setup.remove(first)
+    assert guides() == []
+
+
+def test_guide_follows_the_object_that_the_layer_is_pasted_on(cube):
+    ops.new_gradient_layer(gradient='LINEAR')
+    ops.copy_layer()
+    bpy.ops.mesh.primitive_cube_add(location=(5.0, 0.0, 0.0))
+    ops.paste_layers()
+    bpy.context.view_layer.update()
+    guide = active_layer(tree()).object
+    assert guide.parent == bpy.context.object
+    assert tuple(guide.matrix_world.translation) == pytest.approx((5.0, 0.0, -1.0))
 
 
 def test_select_guide(cube):
