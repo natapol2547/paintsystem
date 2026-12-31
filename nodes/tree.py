@@ -1,4 +1,4 @@
-from bpy.props import PointerProperty
+from bpy.props import PointerProperty, StringProperty
 from bpy.types import NodeTree
 
 from . import changes
@@ -17,6 +17,10 @@ class PaintSystemTree(NodeTree):
     shader_group: PointerProperty(
         name="Shader Group", type=NodeTree,
         description="The shader nodes made from this tree. Edits to them are overwritten")
+
+    active_channel: StringProperty(
+        name="Active Channel", description="Name of the Channel Output node shown in the Layers panel",
+        update=changes.notify_owner)
 
     def update(self):
         changes.notify_soon(self)

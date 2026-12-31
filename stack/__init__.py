@@ -1,1 +1,10 @@
-"""The layer stack, read from and edited through the links of a tree."""
+"""The layer stack: a view of the links in a Paint System tree, and the edits that rewire them."""
+from . import active
+
+
+def register():
+    active.register()
+
+
+def unregister():
+    active.unregister()
