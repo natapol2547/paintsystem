@@ -62,8 +62,8 @@ def warning(layer):
         return ""
     if layer.result.painted_since or layer.result.fingerprint != filter.fingerprint:
         if not layer.result.auto_update:
-            return "The layers below changed"
-        return "" if layer.id_data.session_uid in _unread else "Slow to bake, so press Update"
+            return "Press Update"
+        return "" if layer.id_data.session_uid in _unread else "Press Update (slow to bake)"
     return "Not updated with the camera" if result.follows_camera(filter) else ""
 
 
@@ -185,7 +185,7 @@ def _make_in_full(filter, job, seconds, finish, is_moving):
 def _obstacle(filter, seconds):
     """Why a filter can't be made now, or an empty string. `seconds` is how long it has to bake."""
     if bpy.context.mode == 'EDIT_MESH' and (seconds != 0.0 or result.waits_for_mesh(filter)):
-        return "Leave Edit Mode to update this"
+        return "Leave Edit Mode to update"
     return "Turn on the Cycles add-on" if seconds != 0.0 and "cycles" not in bpy.context.preferences.addons else ""
 
 
