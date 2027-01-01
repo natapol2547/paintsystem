@@ -88,8 +88,9 @@ def add_uv_map(plan, key, uv_map, location):
         f"{key}/uv", "ShaderNodeUVMap", properties={"uv_map": uv_map}, location=(x - 200.0, y - 200.0)), "UV")
 
 
-def add_image(plan, key, image, vector, location, extension='REPEAT'):
+def add_image(plan, key, image, vector, location, extension='REPEAT', interpolation='Linear'):
     """Add an image texture. The extension says what it shows outside of the image."""
     return plan.add_node(
-        f"{key}/image", "ShaderNodeTexImage", properties={"image": image, "extension": extension},
+        f"{key}/image", "ShaderNodeTexImage",
+        properties={"image": image, "extension": extension, "interpolation": interpolation},
         inputs={"Vector": vector}, location=location)

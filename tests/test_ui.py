@@ -277,9 +277,10 @@ def test_nodes_show_what_the_sidebar_shows(cube):
     painting = tree()
     image = active_layer(painting)
     blending = ["blend_mode", "clip", "lock_alpha", "lock", "opacity"]
-    assert draw_node(image) == [*blending, "image", "show_mapping", "coordinates"]
+    shown = [*blending, "image", "interpolation", "extension", "show_mapping", "coordinates"]
+    assert draw_node(image) == shown
     image.show_mapping = True
-    assert draw_node(image) == [*blending, "image", "show_mapping", "coordinates", "uv_map", *MAPPING]
+    assert draw_node(image) == [*shown, "uv_map", *MAPPING]
     assert draw_node(mask_of(image)) == ["image", "uv_map", "invert"]
     blending.remove("lock_alpha")
 

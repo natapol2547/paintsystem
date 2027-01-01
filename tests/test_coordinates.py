@@ -196,6 +196,25 @@ def test_mapping(plane, tmp_path):
     assert canvas_of(plane.active_material).image == layer.image
 
 
+def test_outside_of_the_image(plane, tmp_path):
+    ops.open_image_layer(filepath=picture(tmp_path))
+    layer = active_layer(tree())
+    layer.mapping_scale.x = 2.0
+    shown = {}
+    for extension in ('REPEAT', 'EXTEND', 'CLIP', 'MIRROR'):
+        layer.extension = extension
+        shown[extension] = baked()(0.7, 0.5)
+    assert shown == {'REPEAT': near(0.4, 0.5), 'EXTEND': near(1.0, 0.5), 'CLIP': BASE, 'MIRROR': near(0.6, 0.5)}
+
+
+def test_interpolation(plane, tmp_path):
+    ops.open_image_layer(filepath=picture(tmp_path, width=2))
+    layer = active_layer(tree())
+    assert baked()(0.5, 0.5) == near(0.5, 0.5)
+    layer.interpolation = 'Closest'
+    assert baked()(0.45, 0.5) == near(0.25, 0.5)
+
+
 def test_mapping_of_a_decal(plane, camera, tmp_path):
     ops.open_image_layer(filepath=picture(tmp_path), coordinates='Decal')
     layer = active_layer(tree())

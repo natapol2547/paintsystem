@@ -11,12 +11,15 @@ RESULT = "Result"
 LAYER = "Layer"  # a layer alone, before it is blended onto what is below
 
 
+def choices_of(node_type, name):
+    """The items of a setting that Blender has on a shader node."""
+    items = node_type.bl_rna.properties[name].enum_items
+    return [(item.identifier, item.name, item.description, item.value) for item in items]
+
+
 def blend_modes():
-    modes = bpy.types.ShaderNodeMix.bl_rna.properties["blend_type"].enum_items
-    return [
-        (mode.identifier, "Normal" if mode.identifier == 'MIX' else mode.name, mode.description, mode.value)
-        for mode in modes
-    ]
+    modes = choices_of(bpy.types.ShaderNodeMix, "blend_type")
+    return [(mode, "Normal" if mode == 'MIX' else name, *rest) for mode, name, *rest in modes]
 
 
 def draw_image(node, context, layout):
