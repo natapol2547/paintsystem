@@ -272,3 +272,19 @@ def test_nodes_show_what_the_sidebar_shows(cube):
     assert draw_node(active_layer(painting)) == blending
     bpy.context.view_layer.objects.active = None
     assert "uv_map" in draw_node(image)
+
+
+def test_nodes_show_which_layers_are_linked(cube):
+    ops.new_image_layer(name="Paint")
+    painting = tree()
+    source = active_layer(painting)
+    ops.copy_layer()
+    ops.paste_linked_layers()
+    linked = active_layer(painting)
+    assert draw_node(linked)[0] == "Linked to Paint"
+    assert draw_node(source)[0] == "Shown by 2 linked layers"
+    ops.remove_layer()
+    assert draw_node(source)[0] == "Shown by 1 linked layer"
+    linked = active_layer(painting)
+    painting.nodes.remove(source)
+    assert draw_node(painting.nodes[linked.name])[0] == "Linked to a layer that is gone"

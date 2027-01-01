@@ -1,4 +1,5 @@
 """The settings of a layer that are the same in the sidebar and on its node."""
+from ..nodes.common import LAYER
 from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..stack.read import source_of
 from .icons import icon
@@ -28,7 +29,20 @@ def draw_blending(layout, layer, size=1.0):
 
 def draw_node(layout, context, layer):
     """What the node of a layer shows, in the order of the sidebar."""
+    _draw_link(layout, layer)
     draw_blending(layout, layer)
     settings = layout.column()
     settings.enabled = not layer.lock
     layer.draw_content(context, settings)
+
+
+def _draw_link(layout, layer):
+    """Which layer a linked one shows, and on that layer, how many show it."""
+    source = source_of(layer)
+    if source is None:
+        layout.label(text="Linked to a layer that is gone", icon='ERROR')
+    elif source != layer:
+        layout.label(text=f"Linked to {source.label or source.bl_label}", icon='LINKED')
+    elif LAYER in layer.outputs and layer.outputs[LAYER].is_linked:
+        count = len(layer.outputs[LAYER].links)
+        layout.label(text=f"Shown by {count} linked layer{'s' if count > 1 else ''}", icon='LINKED')
