@@ -9,7 +9,7 @@ from .plan import LayerColor, Output
 def _amount(name):
     return FloatProperty(
         name=name, description=f"How far the {name.lower()} can be from that of the color", subtype='FACTOR',
-        min=0.0, max=1.0, default=1.0, update=notify_owner)
+        min=0.0, soft_max=1.0, max=10.0, default=1.0, update=notify_owner)
 
 
 class PaintSystemRandomColorLayerNode(LayerNode, Node):
