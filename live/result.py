@@ -45,7 +45,7 @@ class _Picture(NamedTuple):
     seconds: float
 
 
-_pictures = {}  # by tree and output
+_pictures = {}  # by tree, output, UV map and size
 _seam_maps = {}  # by tree, UV map and size, with the fingerprint of the islands
 
 
@@ -78,12 +78,12 @@ def read(channel):
 
 def make(filter, size, bakes):
     """Make the result of a filter in a size. Returns False if that first needs a bake, which only `bakes` allows."""
-    tree = filter.channel.id_data
     pictures = {}
     for output in _missing(filter):
-        picture = _pictures.get((tree.session_uid, output))
+        picture = _pictures.get(_picture_key(filter, output))
         if bakes and (picture is None or picture.fingerprint != _picture_fingerprint(filter, output)):
-            picture = _pictures[tree.session_uid, output] = _bake(filter, output)
+            picture = _pictures[_picture_key(filter, output)] = _bake(filter, output)
+            _forget_unused(filter.channel.id_data)
         if picture is None:
             return False
         pictures[output] = flatten.Picture(picture.texture)
@@ -95,10 +95,9 @@ def make(filter, size, bakes):
 
 def bake_seconds(filter):
     """How long Cycles needs before the result is up to date. None if it has to bake something for the first time."""
-    tree = filter.channel.id_data
     seconds = 0.0
     for output in _missing(filter):
-        picture = _pictures.get((tree.session_uid, output))
+        picture = _pictures.get(_picture_key(filter, output))
         if picture is None:
             return None
         if picture.fingerprint != _picture_fingerprint(filter, output):
@@ -119,7 +118,7 @@ def follows_camera(filter):
 def forget_pictures(filter):
     """Bake the layers that need Cycles again the next time."""
     for output in _missing(filter):
-        _pictures.pop((filter.channel.id_data.session_uid, output), None)
+        _pictures.pop(_picture_key(filter, output), None)
 
 
 def forget_painted(painted):
@@ -233,9 +232,21 @@ def _fingerprint(*values):
     return hashlib.md5(repr([describe(value) for value in values]).encode()).hexdigest()
 
 
+def _picture_key(filter, output):
+    return filter.channel.id_data.session_uid, output, filter.layer.result.uv_map, filter.size
+
+
 def _picture_fingerprint(filter, output):
     plan = filter.stack.plan.part(output.node)
-    return _fingerprint(plan, filter.layer.result.uv_map, filter.size, _places(data_blocks(plan), filter.meshes))
+    return _fingerprint(plan, filter.islands, _places(data_blocks(plan), filter.meshes))
+
+
+def _forget_unused(tree):
+    """Free the pictures of a tree that no filter shows anymore, such as those in another size."""
+    filters = [filter for channel in tree.channels for filter in read(channel)]
+    used = {_picture_key(filter, output) for filter in filters for output in _missing(filter)}
+    for key in [key for key in _pictures if key[0] == tree.session_uid and key not in used]:
+        del _pictures[key]
 
 
 def _missing(filter):

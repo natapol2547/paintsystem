@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from paint_system.compiler import presets
-from paint_system.live import result
+from paint_system.live import borders, result
 from paint_system.material import find
 from paint_system.stack import edit, images
 from paint_system.stack.active import active_channel, select
@@ -124,6 +124,35 @@ def test_pictures_are_kept_until_their_layer_changes(tree):
     node = next(node for node in checker.node_group.nodes if node.bl_idname == "ShaderNodeTexChecker")
     node.inputs["Scale"].default_value = 9.0
     assert seconds() > 0.0
+
+
+def test_pictures_follow_the_uv_map(plane, tree):
+    edit.add_layer(tree, GROUP, "Noise", node_group=presets.texture('NOISE'), coordinates='Object')
+    add_filter(tree)
+    make(tree)
+    plane.data.uv_layers[0].data[0].uv = (0.5, 0.5)
+    borders.forget(plane.data)
+    found, = result.read(active_channel(tree))
+    assert result.bake_seconds(found) > 0.0
+
+
+def test_filters_of_different_sizes_keep_their_pictures(tree):
+    edit.add_layer(tree, GROUP, "Noise", node_group=presets.texture('NOISE'), uv_map="UVMap")
+    lower, upper = add_filter(tree, size='512', opacity=0.5), add_filter(tree, size='1024', opacity=0.5)
+
+    def make_all():
+        for layer_filter in result.read(active_channel(tree)):
+            result.make(layer_filter, layer_filter.size, bakes=True)
+        return [result.bake_seconds(layer_filter) for layer_filter in result.read(active_channel(tree))]
+
+    def sizes():
+        return {size for _tree, _output, _uv_map, size in result._pictures}
+
+    assert make_all() == [0.0, 0.0]
+    assert sizes() == {(512, 512), (1024, 1024)}
+    upper.size = '2048'
+    assert make_all() == [0.0, 0.0]
+    assert sizes() == {(512, 512), (2048, 2048)}
 
 
 def test_filter_on_a_filter(material, tree):
