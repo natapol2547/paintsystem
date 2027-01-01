@@ -27,6 +27,15 @@ def _store_images(*_args):
 
 
 @persistent
+def _redraw_sidebar(*_args):
+    """Edit in Image Editor needs a saved file. Blender 4 would still show it as disabled after the first save."""
+    for window in bpy.context.window_manager.windows:
+        for area in window.screen.areas:
+            if area.type == 'VIEW_3D':
+                area.tag_redraw()
+
+
+@persistent
 def _restore_thumbnails_soon(*_args):
     if not bpy.app.background:
         bpy.app.timers.register(restore_thumbnails, first_interval=0.0)
@@ -41,9 +50,11 @@ def restore_thumbnails():
 
 def register():
     bpy.app.handlers.save_pre.append(_store_images)
+    bpy.app.handlers.save_post.append(_redraw_sidebar)
     bpy.app.handlers.load_post.append(_restore_thumbnails_soon)
 
 
 def unregister():
     bpy.app.handlers.load_post.remove(_restore_thumbnails_soon)
+    bpy.app.handlers.save_post.remove(_redraw_sidebar)
     bpy.app.handlers.save_pre.remove(_store_images)

@@ -12,6 +12,7 @@ from ..nodes.node_group_layer import PaintSystemNodeGroupLayerNode
 from ..nodes.random_color_layer import PaintSystemRandomColorLayerNode
 from ..nodes.solid_color_layer import PaintSystemSolidColorLayerNode
 from ..operators.common import current_tree, mesh_object
+from ..paint import quick_edit
 from ..paint.canvas import canvas_of
 from ..stack.active import active_channel, active_layer
 from ..stack.read import (
@@ -369,7 +370,10 @@ def _draw_settings(layout, context, tree, layer):
         if tree.nodes.active == layer:  # not its mask
             header.menu("PAINT_SYSTEM_MT_filters")
         if image is not None:
-            source.draw_content(context, image.box().column())
+            column = image.box().column()
+            if tree.nodes.active == layer:
+                _draw_quick_edit(column, context, source.image)
+            source.draw_content(context, column)
     elif is_filter(source):
         box = settings.box()
         source.draw_content(context, box)
@@ -379,6 +383,20 @@ def _draw_settings(layout, context, tree, layer):
     if source is not None and source.has_mapping():
         _draw_mapping(settings, context, source)
     _draw_mask(settings, context, tree, layer)
+
+
+def _draw_quick_edit(layout, context, image):
+    """Opens the image editor, and loads what it saved."""
+    column = layout.column(align=True)
+    column.scale_y = 1.1
+    column.operator_context = 'INVOKE_REGION_WIN'
+    column.operator("paint_system.quick_edit", icon='IMAGE')
+    for picture, edited in (('IMAGE', image), ('VIEW', context.scene.get(quick_edit.VIEW))):
+        if edited is not None and quick_edit.FILE in edited:
+            row = column.row(align=True)
+            row.operator(f"paint_system.load_{picture.lower()}_edit", icon='FILE_REFRESH')
+            row.operator("paint_system.end_edit", text="", icon='X').picture = picture
+    layout.separator(type='LINE')
 
 
 def _draw_live_warning(layout, owner):
@@ -420,7 +438,10 @@ def _draw_mask(layout, context, tree, layer):
     if tree.nodes.active == mask:
         header.menu("PAINT_SYSTEM_MT_filters", text="", icon='FILTER')
     if body is not None:
-        draw_image(mask, context, body.box().column())
+        column = body.box().column()
+        if tree.nodes.active == mask:
+            _draw_quick_edit(column, context, mask.image)
+        draw_image(mask, context, column)
         row = body.row(align=True)
         row.prop(mask, "invert", toggle=True)
         row.operator("paint_system.remove_mask", text="Remove", icon='X')

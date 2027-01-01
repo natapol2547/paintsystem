@@ -3,40 +3,28 @@ from bpy.types import Operator
 from mathutils import Color
 
 from ..paint import brush, filters
-from ..paint.canvas import canvas_of
 from ..stack import images
 from .bake import wait_cursor
-from .common import EditsLayer, current_tree, mesh_object
+from .common import EditsImage, canvas, current_tree
 
 
-class FiltersImage(EditsLayer):
+class FiltersImage(EditsImage):
     """For operators that change every pixel of what the brush paints: the active layer or its mask."""
-
-    @classmethod
-    def poll_layer(cls, context, layer):
-        image = _canvas(context).image
-        if image is None:
-            cls.poll_message_set("Select a layer or mask with an image")
-            return False
-        if image.source == 'TILED':
-            cls.poll_message_set("Images with UDIM tiles cannot be filtered")
-            return False
-        return True
 
     def invoke(self, context, event):
         return context.window_manager.invoke_props_dialog(self, width=250)
 
     def execute(self, context):
-        canvas = _canvas(context)
-        if 0 in canvas.image.size:
-            self.report({'ERROR'}, f"{canvas.image.name} has no pixels. Its file may be missing")
+        target = canvas(context)
+        if 0 in target.image.size:
+            self.report({'ERROR'}, f"{target.image.name} has no pixels. Its file may be missing")
             return {'CANCELLED'}
         with wait_cursor(context):
-            pixels = images.read(canvas.image)
-            changed = self.change(pixels, canvas.image)
-            if canvas.lock_alpha:
+            pixels = images.read(target.image)
+            changed = self.change(pixels, target.image)
+            if target.lock_alpha:
                 changed[..., 3] = pixels[..., 3]
-            images.rewrite(canvas.image, changed, self.new_size(canvas.image))
+            images.rewrite(target.image, changed, self.new_size(target.image))
         return {'FINISHED'}
 
     def change(self, pixels, image):
@@ -73,7 +61,7 @@ class PAINT_SYSTEM_OT_clear_image(FiltersImage, Operator):
 
     @classmethod
     def poll_layer(cls, context, layer):
-        if _canvas(context).lock_alpha:
+        if canvas(context).lock_alpha:
             cls.poll_message_set("The alpha of the layer is locked")
             return False
         if current_tree(context).nodes.active != layer:
@@ -144,7 +132,7 @@ class PAINT_SYSTEM_OT_resize_image(FiltersImage, Operator):
     height: IntProperty(name="Height", default=2048, min=1, max=16384, subtype='PIXEL')
 
     def invoke(self, context, event):
-        self.width, self.height = _canvas(context).image.size
+        self.width, self.height = canvas(context).image.size
         return super().invoke(context, event)
 
     def draw(self, context):
@@ -155,7 +143,7 @@ class PAINT_SYSTEM_OT_resize_image(FiltersImage, Operator):
             column.prop(self, "width")
             column.prop(self, "height")
         else:
-            layout.label(text="{} x {} pixels".format(*self.new_size(_canvas(context).image)))
+            layout.label(text="{} x {} pixels".format(*self.new_size(canvas(context).image)))
 
     def change(self, pixels, image):
         return pixels
@@ -164,10 +152,6 @@ class PAINT_SYSTEM_OT_resize_image(FiltersImage, Operator):
         if self.scale == 'CUSTOM':
             return self.width, self.height
         return tuple(max(int(side * float(self.scale)), 1) for side in image.size)
-
-
-def _canvas(context):
-    return canvas_of(mesh_object(context).active_material)
 
 
 classes = (

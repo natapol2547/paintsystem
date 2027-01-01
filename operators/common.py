@@ -1,4 +1,5 @@
 from ..material import find, setup
+from ..paint.canvas import canvas_of
 from ..stack.active import active_channel, active_layer
 from ..stack.read import is_base
 
@@ -21,6 +22,11 @@ def current_channel(context):
 def current_layer(context):
     tree = current_tree(context)
     return active_layer(tree) if tree is not None else None
+
+
+def canvas(context):
+    """What the brush paints on: the active layer or its mask."""
+    return canvas_of(mesh_object(context).active_material)
 
 
 class AddsLayer:
@@ -68,4 +74,19 @@ class EditsLayer:
 
     @classmethod
     def poll_layer(cls, context, layer):
+        return True
+
+
+class EditsImage(EditsLayer):
+    """For operators that change the image of the active layer or its mask."""
+
+    @classmethod
+    def poll_layer(cls, context, layer):
+        image = canvas(context).image
+        if image is None:
+            cls.poll_message_set("Select a layer or mask with an image")
+            return False
+        if image.source == 'TILED':
+            cls.poll_message_set("Images with UDIM tiles are not supported yet")
+            return False
         return True
