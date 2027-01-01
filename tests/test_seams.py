@@ -93,6 +93,7 @@ def test_an_island_on_top_of_a_larger_one():
 PAINTERLY = [
     {"filter": 'STROKES', "stroke_size": 30.0, "stroke_lightness": 0.5},
     {"filter": 'STROKES', "stroke_size": 15.0, "brush": 'MIXED'},
+    {"filter": 'OIL', "oil_radius": 10.0},
 ]
 
 

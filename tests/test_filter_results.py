@@ -185,6 +185,18 @@ def test_brush_strokes(tree):
     assert np.abs(made_by(tree, layer, (256, 256)) - made).mean() > 0.002
 
 
+def test_oil_paint(tree):
+    """Edges stay sharp while small differences go away."""
+    picture = np.full((256, 256, 3), 0.3)
+    picture[:, 128:] = 0.7
+    noise = np.random.default_rng(1).uniform(-0.1, 0.1, (256, 256, 1))
+    add_picture(tree, picture + noise)
+    made = made_by(tree, add_filter(tree, filter='OIL', oil_radius=8.0), (256, 256))
+    away = np.abs(made - picture)[20:-20, 20:-20, 0]
+    assert away.mean() < 0.02
+    assert (away[:, :108 - 3].max(), away[:, 108 + 3:].max()) < (0.08, 0.08)
+
+
 def to_linear(color):
     return np.where(color < 0.04045, color / 12.92, ((color + 0.055) / 1.055) ** 2.4)
 

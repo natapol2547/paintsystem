@@ -12,11 +12,13 @@ FILTERS = [
     ('BLUR', "Blur", "Soften the layers below"),
     ('SHARPEN', "Sharpen", "Make edges in the layers below stand out"),
     ('STROKES', "Brush Strokes", "Paint the layers below again with strokes of a brush"),
+    ('OIL', "Oil Paint", "Turn the layers below into dabs of paint that follow their edges"),
 ]
 SETTINGS = {
     'BLUR': ("radius",),
     'SHARPEN': ("amount", "sharpen_radius"),
     'STROKES': ("brush", "stroke_size", "stroke_steps", "stroke_turn", "stroke_lightness", "seed"),
+    'OIL': ("oil_radius", "oil_sharpness"),
 }
 BRUSHES = [
     ('GOUACHE', "Gouache", "Short strokes, straight and curved"),
@@ -60,6 +62,12 @@ class PaintSystemFilterLayerNode(LayerNode, Node):
         name="Random Lightness", description="How much lighter or darker strokes are than the layers below",
         subtype='FACTOR', min=0.0, max=1.0, default=0.1, update=notify_owner)
     seed: IntProperty(name="Seed", description="Spread the strokes in another way", min=0, update=notify_owner)
+    oil_radius: FloatProperty(
+        name="Radius", description="How large the dabs are, in pixels of the result", min=1.0, max=200.0, soft_max=40.0,
+        default=12.0, update=notify_owner)
+    oil_sharpness: FloatProperty(
+        name="Sharpness", description="How clear the edges of the dabs are", min=0.0, max=20.0, default=8.0,
+        update=notify_owner)
     size: EnumProperty(name="Size", items=SIZES, update=notify_owner)
     result: PointerProperty(type=PaintSystemBake)
 
