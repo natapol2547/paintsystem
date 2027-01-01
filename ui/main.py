@@ -1,3 +1,4 @@
+from bl_ui.properties_paint_common import UnifiedPaintPanel
 from bpy.types import Panel
 
 from ..material import find
@@ -35,7 +36,7 @@ class PAINT_SYSTEM_PT_main(SidebarPanel, Panel):
             layout.label(text="Select a mesh to paint", icon='INFO')
             return
         _draw_paint_buttons(layout, context)
-        if context.mode == 'PAINT_TEXTURE':
+        if UnifiedPaintPanel.get_brush_mode(context) == 'PAINT_TEXTURE':  # not with tools such as Annotate
             brush.draw_brush(layout, context)
             brush.draw_color(layout, context)
 
