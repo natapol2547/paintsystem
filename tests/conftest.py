@@ -78,6 +78,8 @@ def plane():
 @pytest.fixture(scope="session")
 def graphics():
     """Skips a test where nothing can be drawn. Without a window, Blender can only do that from 5.2 on."""
+    if sys.platform == "linux" and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        pytest.skip("Blender would crash without a display")
     try:
         if hasattr(gpu, "init"):
             gpu.init()
