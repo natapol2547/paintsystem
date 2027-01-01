@@ -31,6 +31,8 @@ def shown(material):
     assert mix.inputs["Fac"].default_value == 1.0
     gamma = mix.inputs[2].links[0].from_node.inputs["Color"].links[0].from_node
     link = gamma.inputs["Color"].links[0]
+    if link.from_node.bl_idname == "ShaderNodeMath":
+        link = link.from_node.inputs[0].links[0]
     assert link.from_node == find.group_node(material)
     return link.from_socket.name
 

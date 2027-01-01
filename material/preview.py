@@ -29,7 +29,14 @@ def show(material, channel):
     surface = output.inputs["Surface"]
     if surface.is_linked:
         links.new(surface.links[0].from_socket, mix.inputs[1])
-    links.new(find.group_node(material).outputs[channel.name], gamma.inputs["Color"])
+    shown = find.group_node(material).outputs[channel.name]
+    if shown.type == 'VALUE':
+        # Blender 5 would show the colors of the paint, but the shader only gets one number.
+        number = _new_node(material, "ShaderNodeMath", output, 4)
+        links.new(shown, number.inputs[0])
+        number.inputs[1].default_value = 0.0
+        shown = number.outputs[0]
+    links.new(shown, gamma.inputs["Color"])
     links.new(gamma.outputs["Color"], emission.inputs["Color"])
     links.new(emission.outputs["Emission"], mix.inputs[2])
     links.new(mix.outputs["Shader"], surface)
