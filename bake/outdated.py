@@ -6,16 +6,15 @@ from bpy.app.handlers import persistent
 
 from ..compiler.build import plan_layers
 from ..material import find
-from ..nodes.common import RESULT
 from ..nodes.tree import is_paint_system_tree
-from ..stack.read import channel_outputs, image_nodes, layers
+from ..stack.read import image_nodes, layers, top_slot
 
 
 def is_outdated(material, channel):
     """Whether the layers were changed or painted on since the bake."""
-    if channel.bake_image is None or not channel.bake_fingerprint:
+    if channel.bake.image is None or not channel.bake.fingerprint:
         return False
-    return channel.painted_since_bake or channel.bake_fingerprint != fingerprint(material, channel)
+    return channel.bake.painted_since or channel.bake.fingerprint != fingerprint(material, channel)
 
 
 def fingerprint(material, channel):
@@ -26,7 +25,7 @@ def fingerprint(material, channel):
 
 
 def _base(material, channel):
-    source = find.base(material, channel.channel_name)
+    source = find.base(material, channel.name)
     if source is None:
         return None
     if source.node is None:
@@ -55,11 +54,11 @@ def _on_update(_scene, depsgraph):
     painted = {update.id.original for update in depsgraph.updates if isinstance(update.id, bpy.types.Image)}
     painted = {image for image in painted if image.is_dirty}
     for tree in filter(is_paint_system_tree, bpy.data.node_groups):
-        for channel in channel_outputs(tree):
-            if channel.bake_image is None or channel.painted_since_bake:
+        for channel in tree.channels:
+            if channel.bake.image is None or channel.bake.painted_since:
                 continue
-            if any(node.image in painted for node in image_nodes(layers(channel.inputs[RESULT]))):
-                channel.painted_since_bake = True
+            if any(node.image in painted for node in image_nodes(layers(top_slot(channel)))):
+                channel.bake.painted_since = True
 
 
 def register():

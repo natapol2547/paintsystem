@@ -9,7 +9,7 @@ from ..nodes.common import BELOW, MASK, RESULT
 from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..stack import edit
 from ..stack.active import active_channel
-from ..stack.read import blend_mode_as_one, image_nodes, is_adjustment, is_base, linked_node, row_of
+from ..stack.read import blend_mode_as_one, image_nodes, is_adjustment, is_base, linked_node, row_of, top_slot
 from .render import render_channel, target
 
 DEFAULT_SIZE = (2048, 2048)
@@ -75,8 +75,8 @@ def _render(material, merged, size, uv_map, only_content=False):
     channel = active_channel(tree)
     # Paint for other materials that share the layers has to be in the image too.
     faces = target(find.materials_using(tree), uv_map)
-    with _material_with(tree, channel, merged, only_content) as (alone, output):
-        image = render_channel(alone, output, size, faces)
+    with _material_with(tree, channel, merged, only_content) as (alone, shown):
+        image = render_channel(alone, shown, size, faces)
     image.name = f"{material.name} {merged[-1].label}"
     return image
 
@@ -89,11 +89,11 @@ def _material_with(tree, channel, merged, only_content):
     """
     copy = tree.copy()
     with changes.grouped():
-        output = copy.nodes[channel.name]
-        output.use_bake = False
-        output.use_alpha = True
+        shown = copy.channels[channel.name]
+        shown.use_bake = False
+        shown.use_alpha = True
         copies = [copy.nodes[layer.name] for layer in merged]
-        copy.links.new(copies[0].outputs[RESULT], output.inputs[RESULT])
+        copy.links.new(copies[0].outputs[RESULT], top_slot(shown))
         bottom = copies[-1]
         for link in list(bottom.inputs[BELOW].links):
             copy.links.remove(link)
@@ -111,7 +111,7 @@ def _material_with(tree, channel, merged, only_content):
         material.use_nodes = True
     material.node_tree.nodes.new("ShaderNodeGroup").node_tree = copy.shader_group
     try:
-        yield material, output
+        yield material, shown
     finally:
         bpy.data.materials.remove(material)
         shader_group = copy.shader_group

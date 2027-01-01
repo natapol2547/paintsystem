@@ -4,6 +4,7 @@ import bpy
 import pytest
 
 from paint_system.nodes import changes
+from paint_system.nodes.channel import new_channel
 from paint_system.stack import edit, images
 from paint_system.stack.active import active_channel, active_layer, select
 from paint_system.stack.read import mask_of, rows
@@ -19,8 +20,9 @@ def tree(tree):
     """A tree with one channel and a Base layer."""
     base = tree.nodes.new("PaintSystemBaseNode")
     base.label = "Base"
-    channel = tree.nodes.new("PaintSystemChannelOutputNode")
-    tree.links.new(base.outputs[0], channel.inputs[0])
+    new_channel(tree, "Color")
+    output = tree.nodes.new("PaintSystemGroupOutputNode")
+    tree.links.new(base.outputs[0], output.inputs["Color"])
     changes.flush()
     return tree
 

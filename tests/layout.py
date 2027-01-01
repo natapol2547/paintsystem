@@ -75,8 +75,10 @@ class Layout:
         cls = getattr(bpy.types, list_type)
         items = getattr(data, prop)
         ui_list = stand_in(cls, bitflag_filter_item=1 << 30, filter_name="")
-        flags, order = ui_list.filter_items(self.context, data, prop)
-        assert sorted(order) == list(range(len(items)))
+        flags, order = [True] * len(items), range(len(items))  # what Blender does for lists without this function
+        if hasattr(cls, "filter_items"):
+            flags, order = ui_list.filter_items(self.context, data, prop)
+            assert sorted(order) == list(range(len(items)))
         for _position, item, flag in sorted(zip(order, items, flags), key=lambda entry: entry[0]):
             if flag:
                 line = []

@@ -5,7 +5,7 @@ from typing import NamedTuple
 import bpy
 
 from ..material import find
-from ..nodes.channel_output import alpha_socket
+from ..nodes.channel import alpha_socket
 from ..stack import images
 from ..stack.read import is_data
 
@@ -34,12 +34,12 @@ def target(materials, uv_map):
 def render_channel(material, channel, size, target):
     """A new image of what the layers of a channel look like in a material."""
     group = find.group_node(material)
-    image = images.new(f"{material.name} {channel.channel_name}", *size, is_data=is_data(channel))
+    image = images.new(f"{material.name} {channel.name}", *size, is_data=is_data(channel))
     try:
         with _unsaved_strokes():
-            _render_socket(material, group.outputs[channel.channel_name], image, target)
+            _render_socket(material, group.outputs[channel.name], image, target)
             if channel.use_alpha:
-                _render_alpha(material, group.outputs[alpha_socket(channel.channel_name)], image, target)
+                _render_alpha(material, group.outputs[alpha_socket(channel.name)], image, target)
         images.store(image)
     except RuntimeError:
         bpy.data.images.remove(image)

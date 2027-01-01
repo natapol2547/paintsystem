@@ -8,6 +8,9 @@ from paint_system.compiler import compile_tree, presets
 from paint_system.compiler.apply import KEY, apply
 from paint_system.compiler.build import build_plan
 from paint_system.nodes import changes
+from paint_system.nodes.channel import new_channel
+from paint_system.stack import edit
+from paint_system.stack.read import group_output
 
 RED = (1.0, 0.0, 0.0, 1.0)
 GREEN = (0.0, 1.0, 0.0, 1.0)
@@ -23,11 +26,11 @@ def stack(tree, *layers, base=False, channel="Color"):
             for name, value in settings.items():
                 setattr(node, name, value)
             nodes.append(node)
-        output = tree.nodes.new("PaintSystemChannelOutputNode")
-        output.channel_name = channel
+        new_channel(tree, channel).use_alpha = True
+        output = group_output(tree) or tree.nodes.new("PaintSystemGroupOutputNode")
         for below, above in zip(nodes, nodes[1:]):
             tree.links.new(below.outputs["Result"], above.inputs["Below"])
-        tree.links.new(nodes[-1].outputs["Result"], output.inputs["Result"])
+        tree.links.new(nodes[-1].outputs["Result"], output.inputs[channel])
     return nodes
 
 
@@ -150,11 +153,11 @@ def test_image_layer(tree, render):
 
 def test_reordering_links_reorders_layers(tree, render):
     bottom, top = stack(tree, solid(RED), solid(GREEN))
-    output = tree.nodes["Channel Output"]
+    output = tree.nodes["Group Output"]
     with changes.grouped():
         tree.links.clear()
         tree.links.new(top.outputs["Result"], bottom.inputs["Below"])
-        tree.links.new(bottom.outputs["Result"], output.inputs["Result"])
+        tree.links.new(bottom.outputs["Result"], output.inputs["Color"])
     assert render() == RED[:3]
 
 
@@ -162,7 +165,7 @@ def test_reroutes_are_followed(tree, render):
     layer, = stack(tree, solid(RED))
     reroute = tree.nodes.new("NodeReroute")
     tree.links.new(layer.outputs["Result"], reroute.inputs[0])
-    tree.links.new(reroute.outputs[0], tree.nodes["Channel Output"].inputs["Result"])
+    tree.links.new(reroute.outputs[0], tree.nodes["Group Output"].inputs["Color"])
     assert render() == RED[:3]
 
 
@@ -189,12 +192,12 @@ def test_renaming_a_channel_keeps_the_material_linked(tree):
     group.node_tree = tree.shader_group
     shader = material_tree.nodes.new("ShaderNodeEmission")
     material_tree.links.new(group.outputs["Color"], shader.inputs["Color"])
-    tree.nodes["Channel Output"].channel_name = "Albedo"
+    tree.channels["Color"].name = "Albedo"
     assert [link.from_socket.name for link in material_tree.links] == ["Albedo"]
 
 
 def test_channel_without_layers_is_transparent(tree, render):
-    tree.nodes.new("PaintSystemChannelOutputNode")
+    new_channel(tree, "Color").use_alpha = True
     assert render("Color Alpha") == (0.0, 0.0, 0.0)
 
 
@@ -206,7 +209,8 @@ def test_removing_the_last_layer_leaves_the_channel_transparent(tree, render):
 
 def image_stack(tree, count, bottom_first=True):
     """Alternating dark and light opaque images, added one at a time."""
-    output = tree.nodes.new("PaintSystemChannelOutputNode")
+    new_channel(tree, "Color").use_alpha = True
+    output = tree.nodes.new("PaintSystemGroupOutputNode")
     added = []
     for index in range(count):
         image = bpy.data.images.new(f"Layer {index}", 1, 1, alpha=True, float_buffer=True)
@@ -216,9 +220,9 @@ def image_stack(tree, count, bottom_first=True):
         if bottom_first:
             if added:
                 tree.links.new(added[-1].outputs["Result"], node.inputs["Below"])
-            tree.links.new(node.outputs["Result"], output.inputs["Result"])
+            tree.links.new(node.outputs["Result"], output.inputs["Color"])
         else:
-            above = added[-1].inputs["Below"] if added else output.inputs["Result"]
+            above = added[-1].inputs["Below"] if added else output.inputs["Color"]
             tree.links.new(node.outputs["Result"], above)
         added.append(node)
         changes.flush()
@@ -265,12 +269,12 @@ def test_random_edits_match_a_fresh_build(tree, seed):
     def add():
         tree.nodes.new(rng.choice([
             "PaintSystemBaseNode", "PaintSystemSolidColorLayerNode", "PaintSystemSolidColorLayerNode",
-            "PaintSystemImageLayerNode", "PaintSystemChannelOutputNode"]))
+            "PaintSystemImageLayerNode", "PaintSystemGroupOutputNode"]))
 
     def link():
         source, target = rng.choice(tree.nodes), rng.choice(tree.nodes)
         if source != target and source.outputs and target.inputs:
-            tree.links.new(source.outputs[0], target.inputs[0])
+            tree.links.new(source.outputs[0], rng.choice(target.inputs))
 
     def remove():
         if rng.random() < 0.3:
@@ -282,15 +286,22 @@ def test_random_edits_match_a_fresh_build(tree, seed):
             layer.opacity = rng.random()
             layer.blend_mode = rng.choice(['MIX', 'MULTIPLY', 'SCREEN'])
 
-    def rename():
-        if output := pick("Output"):
-            output.channel_name = rng.choice(["Color", "Roughness", "Emission"])
+    def add_channel():
+        new_channel(tree, "Color").use_alpha = rng.random() < 0.5
+
+    def change_channel():
+        if tree.channels:
+            rng.choice(tree.channels).name = f"Channel {rng.random()}"
+
+    def remove_channel():
+        if rng.random() < 0.3 and tree.channels:
+            edit.remove_channel(tree, rng.choice(tree.channels))
 
     add()
     for _ in range(60):
         if not tree.nodes:
             add()
-        rng.choice([add, link, link, link, remove, change, change, rename])()
+        rng.choice([add, link, link, link, remove, change, change, add_channel, change_channel, remove_channel])()
         changes.flush()
         fresh = bpy.data.node_groups.new("Fresh", "ShaderNodeTree")
         apply(build_plan(tree), fresh)
@@ -310,7 +321,7 @@ def test_two_channels(tree, render):
 def test_removing_the_first_channel_keeps_the_second(tree, render):
     stack(tree, solid(RED))
     stack(tree, solid(GREEN), channel="Emission")
-    tree.nodes.remove(tree.nodes["Channel Output"])
+    edit.remove_channel(tree, tree.channels["Color"])
     assert render("Emission") == GREEN[:3]
 
 
@@ -478,13 +489,13 @@ def test_empty_folder_shows_nothing(tree, render):
 
 def test_layer_clipped_to_a_folder(tree, render):
     node = folder(tree, [solid((1.0, 0.0, 0.0, 0.5))], solid(GRAY))
-    output = next(n for n in tree.nodes if n.bl_idname == "PaintSystemChannelOutputNode")
+    output = tree.nodes["Group Output"]
     with changes.grouped():
         layer = tree.nodes.new("PaintSystemSolidColorLayerNode")
         layer.color = GREEN
         layer.clip = True
         tree.links.new(node.outputs["Result"], layer.inputs["Below"])
-        tree.links.new(layer.outputs["Result"], output.inputs["Result"])
+        tree.links.new(layer.outputs["Result"], output.inputs["Color"])
     assert render() == (0.25, 0.75, 0.25)
 
 

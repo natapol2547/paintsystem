@@ -4,7 +4,6 @@ from bpy.types import Operator
 from ..material import find, preview, setup
 from ..paint import undo
 from ..stack.active import active_channel
-from ..stack.read import channel_outputs
 from .common import current_channel, current_tree, mesh_object
 
 
@@ -38,7 +37,7 @@ class PAINT_SYSTEM_OT_remove_channel(Operator):
     @classmethod
     def poll(cls, context):
         tree = current_tree(context)
-        if tree is None or len(channel_outputs(tree)) < 2:
+        if tree is None or len(tree.channels) < 2:
             cls.poll_message_set("Use Remove Paint System to remove the last channel")
             return False
         return True

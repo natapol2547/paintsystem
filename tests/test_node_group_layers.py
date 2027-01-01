@@ -22,7 +22,7 @@ def baked():
     obj = bpy.context.object
     channel = active_channel(tree())
     bake.bake_channel(obj.active_material, channel, (SIZE, SIZE), obj.data.uv_layers.active.name)
-    pixels = list(channel.bake_image.pixels)
+    pixels = list(channel.bake.image.pixels)
     bake.remove_bake(channel)
 
     def value(x, y):

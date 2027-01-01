@@ -2,10 +2,10 @@
 from typing import Any, NamedTuple
 
 from ..nodes.base import PaintSystemBaseNode
-from ..nodes.channel_output import PaintSystemChannelOutputNode
 from ..nodes.common import BELOW, LAYER, MASK, RESULT, LayerNode
 from ..nodes.folder import CONTENTS, PASS_THROUGH, PaintSystemFolderNode
 from ..nodes.linked_layer import PaintSystemLinkedLayerNode
+from ..nodes.tree import OUTPUT_IDNAME
 
 
 class Row(NamedTuple):
@@ -36,6 +36,18 @@ def linked_node(socket):
 def is_paintable(node):
     """Whether a layer or mask has an image that the brush can paint on, which only works along a UV map."""
     return hasattr(node, "image") and getattr(node, "coordinates", 'UV') == 'UV'
+
+
+def group_output(tree):
+    """The node that all channels end in, or None if it was deleted."""
+    return next((node for node in tree.nodes if node.bl_idname == OUTPUT_IDNAME), None)
+
+
+def top_slot(channel):
+    """The input of the Group Output that the layers of a channel are plugged into, or None if that was deleted."""
+    output = group_output(channel.id_data)
+    sockets = output.inputs if output is not None else ()
+    return next((socket for socket in sockets if socket.identifier == channel.identifier), None)
 
 
 def layers(slot):
@@ -69,7 +81,7 @@ def rows(channel):
                 add(layer.inputs[CONTENTS], layer, depth + 1)
 
     if channel is not None:
-        add(channel.inputs[RESULT], None, 0)
+        add(top_slot(channel), None, 0)
     return found
 
 
@@ -89,13 +101,9 @@ def row_of(channel, layer):
     return next((row for row in rows(channel) if row.layer == layer), None)
 
 
-def channel_outputs(tree):
-    return [node for node in tree.nodes if node.bl_idname == PaintSystemChannelOutputNode.bl_idname]
-
-
 def is_data(channel):
     """True for channels that hold numbers instead of colors, such as Roughness."""
-    return channel.channel_name not in {"Color", "Emission"}
+    return channel.name not in {"Color", "Emission"}
 
 
 def mask_of(layer):

@@ -68,7 +68,7 @@ class PAINT_SYSTEM_UL_layers(UIList):
             indent.ui_units_x = INDENT * row.depth
             indent.label(text="")
         if is_base(layer):
-            _draw_base_row(name, context.object.active_material, active_channel(tree).channel_name)
+            _draw_base_row(name, context.object.active_material, active_channel(tree).name)
         else:
             if layer.clip:
                 clip = name.row()
@@ -228,7 +228,7 @@ class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
         if channel is None:
             layout.label(text="Add a channel to paint on", icon='INFO')
             return
-        if channel.bake_image is not None:
+        if channel.bake.image is not None:
             _draw_bake(layout, context, channel)
         if channel.is_baked():
             return
@@ -287,7 +287,7 @@ def _draw_bake(layout, context, channel):
         layout.label(text="The layers changed after this bake", icon='ERROR')
     if channel.is_baked():
         box = layout.box().column()
-        image = channel.bake_image
+        image = channel.bake.image
         box.label(text=image.name, **_image_icon(box, image, "image"))
         box.label(text="{} x {} pixels".format(*image.size), icon='BLANK1')
         box.label(text="Turn off to edit layers", icon='INFO')
@@ -331,7 +331,7 @@ def _draw_settings(layout, context, tree, layer):
     if body is None:
         return
     if is_base(layer):
-        _draw_base_settings(body, context.object.active_material, active_channel(tree).channel_name)
+        _draw_base_settings(body, context.object.active_material, active_channel(tree).name)
         return
     settings = body.column()
     settings.enabled = not layer.lock

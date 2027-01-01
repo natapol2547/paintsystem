@@ -2,6 +2,7 @@ import bpy
 import pytest
 
 from paint_system.nodes import LAYER_NODES, STACK_END_NODES, changes
+from paint_system.nodes.channel import new_channel
 
 ALL_NODES = [cls.bl_idname for cls in LAYER_NODES + STACK_END_NODES]
 
@@ -30,10 +31,11 @@ def test_node_cannot_be_added_to_a_shader_tree(idname):
 def test_layers_link_into_a_chain(tree, idname):
     base = tree.nodes.new("PaintSystemBaseNode")
     layer = tree.nodes.new(idname)
-    output = tree.nodes.new("PaintSystemChannelOutputNode")
+    new_channel(tree, "Color")
+    output = tree.nodes.new("PaintSystemGroupOutputNode")
     links = [
         tree.links.new(base.outputs["Result"], layer.inputs["Below"]),
-        tree.links.new(layer.outputs["Result"], output.inputs["Result"]),
+        tree.links.new(layer.outputs["Result"], output.inputs["Color"]),
     ]
     assert all(link.is_valid for link in links)
 

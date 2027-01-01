@@ -1,10 +1,9 @@
 """Turns a Paint System tree into a plan for its shader node group."""
-from ..nodes.channel_output import alpha_socket
-from ..nodes.common import RESULT
+from ..nodes.channel import alpha_socket
 from ..nodes.folder import CONTENTS, PASS_THROUGH
 from ..nodes.plan import GROUP_INPUT, GROUP_OUTPUT, LayerColor, Output, Plan, add_image, add_uv_map
 from ..stack.read import (
-    blend_mode_as_one, channel_outputs, is_adjustment, is_base, is_folder, layers, mask_of, source_of)
+    blend_mode_as_one, is_adjustment, is_base, is_folder, layers, mask_of, source_of, top_slot)
 from .blend import CLEAR, add_blend, add_clipped, add_fade
 
 COLUMN = 300.0
@@ -13,7 +12,7 @@ ROW = -600.0
 
 def socket_key(channel, part, in_out):
     """The key of a channel's "color" or "alpha" socket on the shader group."""
-    return f"{channel.name}/{part}/{in_out.lower()}"
+    return f"{channel.identifier}/{part}/{in_out.lower()}"
 
 
 def build_plan(tree):
@@ -22,13 +21,13 @@ def build_plan(tree):
     results = {}
     shown = {}
     width = 0.0
-    for index, channel in enumerate(channel_outputs(tree)):
+    for index, channel in enumerate(tree.channels):
         _add_channel_sockets(plan, channel)
         stack = _Stack(plan, channel, shown, y=index * ROW)
         if channel.is_baked():
             color, alpha = stack.add_bake()
         else:
-            color, alpha = stack.add(channel.inputs[RESULT], below=None) or (CLEAR, 0.0)
+            color, alpha = stack.add(top_slot(channel), below=None) or (CLEAR, 0.0)
         results[socket_key(channel, "color", 'OUTPUT')] = color
         if channel.use_alpha:
             results[socket_key(channel, "alpha", 'OUTPUT')] = alpha
@@ -40,12 +39,12 @@ def build_plan(tree):
 def plan_layers(channel):
     """A plan of only the layers of one channel, also while it shows its baked image."""
     plan = Plan()
-    _Stack(plan, channel, {}, y=0.0).add(channel.inputs[RESULT], below=None)
+    _Stack(plan, channel, {}, y=0.0).add(top_slot(channel), below=None)
     return plan
 
 
 def _add_channel_sockets(plan, channel):
-    name = channel.channel_name
+    name = channel.name
     for in_out in ('OUTPUT', 'INPUT'):
         is_input = in_out == 'INPUT'
         plan.add_socket(
@@ -70,10 +69,10 @@ class _Stack:
 
     def add_bake(self):
         """Show the baked image of the channel."""
-        key = f"{self.channel.name}/bake"
+        key = f"{self.channel.identifier}/bake"
         place = self._place()
-        vector = add_uv_map(self.plan, key, self.channel.bake_uv_map, place)
-        texture = add_image(self.plan, key, self.channel.bake_image, vector, place)
+        vector = add_uv_map(self.plan, key, self.channel.bake.uv_map, place)
+        texture = add_image(self.plan, key, self.channel.bake.image, vector, place)
         return LayerColor(Output(texture, "Color"), Output(texture, "Alpha"))
 
     def add(self, slot, below):
@@ -163,7 +162,7 @@ class _Stack:
         return mask.add_shader_nodes(self.plan, self._key(mask), self._place())
 
     def _key(self, node):
-        return f"{self.channel.name}/{node.name}"
+        return f"{self.channel.identifier}/{node.name}"
 
     def _place(self):
         x = self.x

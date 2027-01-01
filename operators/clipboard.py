@@ -1,9 +1,8 @@
 from bpy.types import Operator
 
 from ..material.uv import ensure_uv_map
-from ..nodes.common import RESULT
 from ..stack import clipboard, edit, guides
-from ..stack.read import is_base, layers, with_masks
+from ..stack.read import is_base, layers, top_slot, with_masks
 from .common import AddsLayer, current_channel, current_layer, current_tree, mesh_object
 
 
@@ -84,7 +83,7 @@ class PAINT_SYSTEM_OT_paste_linked_layers(AddsLayer, Operator):
 
 
 def _layers_of(channel):
-    return [layer for layer in layers(channel.inputs[RESULT]) if not is_base(layer)] if channel is not None else []
+    return [layer for layer in layers(top_slot(channel)) if not is_base(layer)] if channel is not None else []
 
 
 def _fit_to(obj, pasted):

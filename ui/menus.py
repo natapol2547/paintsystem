@@ -140,10 +140,10 @@ class PAINT_SYSTEM_MT_bake(Menu):
         layout = self.layout
         layout.operator_context = 'INVOKE_REGION_WIN'
         channel = current_channel(context)
-        layout.operator("paint_system.bake_channel", text=f"Bake {channel.channel_name}", **icon("bake"))
+        layout.operator("paint_system.bake_channel", text=f"Bake {channel.name}", **icon("bake"))
         layout.operator("paint_system.bake_all_channels", **icon("channels"))
         layout.separator()
-        layout.operator("paint_system.export_bake", text=f"Export {channel.channel_name}", icon='EXPORT')
+        layout.operator("paint_system.export_bake", text=f"Export {channel.name}", icon='EXPORT')
         layout.operator("paint_system.export_all_bakes", icon='EXPORT')
 
 

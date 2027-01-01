@@ -6,7 +6,7 @@ from paint_system.nodes.image_layer import PaintSystemImageLayerNode
 from paint_system.nodes.image_mask import PaintSystemImageMaskNode
 from paint_system.stack import clipboard, edit, images
 from paint_system.stack.active import active_layer, select
-from paint_system.stack.read import channel_outputs, mask_of, rows
+from paint_system.stack.read import mask_of, rows
 
 ops = bpy.ops.paint_system
 GREEN = (0.0, 1.0, 0.0, 1.0)
@@ -23,7 +23,7 @@ def tree():
 
 def outline(channel=0):
     """The layers of a channel, indented by folder."""
-    return [" " * row.depth + row.layer.label for row in rows(channel_outputs(tree())[channel])]
+    return [" " * row.depth + row.layer.label for row in rows(tree().channels[channel])]
 
 
 def add_image_layer(name="Paint", uv_map="UVMap"):

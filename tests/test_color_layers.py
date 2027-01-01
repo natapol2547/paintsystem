@@ -20,7 +20,7 @@ def color(x=0.5, y=0.5):
     channel = active_channel(tree())
     bake.bake_channel(obj.active_material, channel, (SIZE, SIZE), obj.data.uv_layers.active.name)
     start = (int(y * SIZE) * SIZE + int(x * SIZE)) * 4
-    shown = channel.bake_image.pixels[start:start + 3]
+    shown = channel.bake.image.pixels[start:start + 3]
     bake.remove_bake(channel)
     return [value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4 for value in shown]
 

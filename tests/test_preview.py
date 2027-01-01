@@ -3,14 +3,13 @@ import pytest
 from test_material import principled, snapshot
 
 from paint_system.material import find, preview, setup
-from paint_system.stack.read import channel_outputs
 
 ops = bpy.ops.paint_system
 
 
 def select(tree, position):
     """Click a channel in the list."""
-    tree.active_channel_index = tree.nodes.find(channel_outputs(tree)[position].name)
+    tree.active_channel_index = position
 
 
 @pytest.fixture

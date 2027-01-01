@@ -1,28 +1,29 @@
 """Adds, moves and removes layers by rewiring links. The compiler and the panel follow from there."""
 from ..nodes import changes
 from ..nodes.base import PaintSystemBaseNode
-from ..nodes.channel_output import PaintSystemChannelOutputNode
+from ..nodes.channel import new_channel
 from ..nodes.common import BELOW, LAYER, MASK, RESULT
 from ..nodes.folder import CONTENTS, PaintSystemFolderNode
 from ..nodes.linked_layer import PaintSystemLinkedLayerNode
 from ..nodes.sockets import PaintSystemLayerSocket
+from ..nodes.tree import OUTPUT_IDNAME
 from . import guides, images
 from .active import active_channel, active_layer, select, select_channel
 from .arrange import arrange
 from .read import (
-    channel_outputs, is_base, is_folder, is_linked, layers, linked_node, mask_of, row_of, rows, source_of,
+    group_output, is_base, is_folder, is_linked, layers, linked_node, mask_of, row_of, rows, source_of, top_slot,
     with_contents)
 
 
 def add_channel(tree, name):
     """Add a channel with only a Base layer, and make it the active one. Only Color has an alpha to begin with."""
     with changes.grouped():
-        channel = tree.nodes.new(PaintSystemChannelOutputNode.bl_idname)
-        channel.channel_name = name
+        _ensure_output(tree)
+        channel = new_channel(tree, name)
         channel.use_alpha = name == "Color"
         base = tree.nodes.new(PaintSystemBaseNode.bl_idname)
         base.label = "Base"
-        tree.links.new(base.outputs[RESULT], channel.inputs[RESULT])
+        tree.links.new(base.outputs[RESULT], top_slot(channel))
         arrange(tree)
         select_channel(tree, channel)
     return channel
@@ -32,9 +33,10 @@ def remove_channel(tree, channel):
     """Remove a channel and all its layers."""
     with changes.grouped():
         _delete(tree, [row.layer for row in rows(channel)])
-        tree.nodes.remove(channel)
+        tree.channels.remove(tree.channels.find(channel.name))
+        tree.match_output()
         arrange(tree)
-        select_channel(tree, next(iter(channel_outputs(tree)), None))
+        select_channel(tree, next(iter(tree.channels), None))
 
 
 def add_layer(tree, idname, name, **settings):
@@ -215,10 +217,16 @@ def _slot_for_new(tree, copied=()):
     channel = active_channel(tree)
     active = active_layer(tree)
     if active is None:
-        return channel.inputs[RESULT]
+        _ensure_output(tree)
+        return top_slot(channel)
     if is_folder(active) and active.expanded and active not in copied:
         return active.inputs[CONTENTS]
     return row_of(channel, active).slot
+
+
+def _ensure_output(tree):
+    if group_output(tree) is None:
+        tree.nodes.new(OUTPUT_IDNAME)
 
 
 def _new_node(tree, idname, name, settings):

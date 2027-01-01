@@ -31,7 +31,7 @@ def baked():
     channel = active_channel(tree())
     bpy.context.view_layer.update()
     bake.bake_channel(obj.active_material, channel, (SIZE, SIZE), obj.data.uv_layers.active.name)
-    pixels = list(channel.bake_image.pixels)
+    pixels = list(channel.bake.image.pixels)
     bake.remove_bake(channel)
 
     def place(x, y):

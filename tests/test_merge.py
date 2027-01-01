@@ -36,7 +36,7 @@ def look():
     channel = active_channel(find.paint_system_tree(material))
     bake.bake_channel(material, channel, (SIZE, SIZE), "UVMap")
     pixels = np.empty(SIZE * SIZE * 4, dtype=np.float32)
-    channel.bake_image.pixels.foreach_get(pixels)
+    channel.bake.image.pixels.foreach_get(pixels)
     bake.remove_bake(channel)
     return pixels
 

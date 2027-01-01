@@ -226,4 +226,4 @@ def test_random_edits_leave_nothing_behind(painting):
             edit.paste_layers(painting, [layer], linked=action == "link")
         assert all(link.is_valid for link in painting.links)
         used = {node.name for layer in listed(painting) for node in (layer, source_of(layer))}
-        assert {node.name for node in painting.nodes} == used | {"Channel Output"}
+        assert {node.name for node in painting.nodes} == used | {"Group Output"}

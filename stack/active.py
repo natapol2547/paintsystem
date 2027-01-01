@@ -6,12 +6,13 @@ from bpy.props import IntProperty
 
 from ..nodes import changes
 from ..nodes.tree import PaintSystemTree
-from .read import channel_outputs, mask_of, rows
+from .read import mask_of, rows
 
 
 def active_channel(tree):
-    channels = channel_outputs(tree)
-    return next((node for node in channels if node.name == tree.active_channel), channels[0] if channels else None)
+    """The channel shown in the panel, or None if the tree has none."""
+    first = next(iter(tree.channels), None)
+    return next((channel for channel in tree.channels if channel.identifier == tree.active_channel), first)
 
 
 def active_layer(tree):
@@ -34,7 +35,7 @@ def select(tree, node):
 
 def select_channel(tree, channel):
     """Show a channel in the panel, with its top layer active."""
-    tree.active_channel = channel.name if channel is not None else ""
+    tree.active_channel = channel.identifier if channel is not None else ""
     top = next(iter(rows(channel)), None)
     select(tree, top.layer if top is not None else None)
 

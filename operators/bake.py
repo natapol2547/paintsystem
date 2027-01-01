@@ -8,13 +8,12 @@ from bpy.types import Operator
 from .. import bake
 from ..material.uv import ensure_uv_map
 from ..stack import images
-from ..stack.read import channel_outputs
 from .common import current_channel, current_tree, mesh_object
 from .layers import NewImage
 
 
 def baked_channels(tree):
-    return [channel for channel in channel_outputs(tree) if channel.bake_image is not None]
+    return [channel for channel in tree.channels if channel.bake.image is not None]
 
 
 def can_bake(cls, context):
@@ -53,9 +52,9 @@ class BakesChannels(NewImage):
     def invoke(self, context, event):
         channel = current_channel(context)
         active = mesh_object(context).data.uv_layers.active
-        self.uv_map = channel.bake_uv_map or (active.name if active is not None else "")
-        if channel.bake_image is not None:
-            self.set_pixels(*channel.bake_image.size)
+        self.uv_map = channel.bake.uv_map or (active.name if active is not None else "")
+        if channel.bake.image is not None:
+            self.set_pixels(*channel.bake.image.size)
         return context.window_manager.invoke_props_dialog(self, width=300)
 
     def draw(self, context):
@@ -90,7 +89,7 @@ class PAINT_SYSTEM_OT_bake_all_channels(BakesChannels, Operator):
     bl_label = "Bake All Channels"
 
     def channels(self, context):
-        return channel_outputs(current_tree(context))
+        return current_tree(context).channels
 
 
 class NeedsBake:
@@ -99,7 +98,7 @@ class NeedsBake:
     @classmethod
     def poll(cls, context):
         channel = current_channel(context)
-        if channel is None or channel.bake_image is None:
+        if channel is None or channel.bake.image is None:
             cls.poll_message_set("Bake the channel first")
             return False
         return True
@@ -122,7 +121,7 @@ class PAINT_SYSTEM_OT_export_bake(NeedsBake, Operator):
     bl_label = "Export Baked Image"
 
     def execute(self, context):
-        with context.temp_override(edit_image=current_channel(context).bake_image):
+        with context.temp_override(edit_image=current_channel(context).bake.image):
             bpy.ops.image.save_as('INVOKE_DEFAULT', copy=True)
         return {'FINISHED'}
 
@@ -151,14 +150,14 @@ class PAINT_SYSTEM_OT_export_all_bakes(Operator):
         column = self.layout.column(align=True)
         column.label(text="Files to save:")
         for channel in baked_channels(current_tree(context)):
-            column.label(text=_file_name(channel.bake_image), icon='IMAGE_DATA')
+            column.label(text=_file_name(channel.bake.image), icon='IMAGE_DATA')
 
     def execute(self, context):
         folder = Path(bpy.path.abspath(self.directory))
         channels = baked_channels(current_tree(context))
         try:
             for channel in channels:
-                images.export(channel.bake_image, folder / _file_name(channel.bake_image))
+                images.export(channel.bake.image, folder / _file_name(channel.bake.image))
         except RuntimeError as error:
             self.report({'ERROR'}, str(error))
             return {'CANCELLED'}

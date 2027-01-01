@@ -17,20 +17,20 @@ def bake_channel(material, channel, size, uv_map):
     changes.flush()
     image = render_channel(material, channel, size, faces)
     with changes.grouped():
-        if channel.bake_image is not None:
-            images.replace(channel.bake_image, image)
-        channel.bake_image = image
-        channel.bake_uv_map = uv_map
-        channel.bake_fingerprint = outdated.fingerprint(material, channel)
-        channel.painted_since_bake = False
+        if channel.bake.image is not None:
+            images.replace(channel.bake.image, image)
+        channel.bake.image = image
+        channel.bake.uv_map = uv_map
+        channel.bake.fingerprint = outdated.fingerprint(material, channel)
+        channel.bake.painted_since = False
         channel.use_bake = True
 
 
 def remove_bake(channel):
     """Delete the baked image and show the layers again."""
-    image = channel.bake_image
+    image = channel.bake.image
     with changes.grouped():
         channel.use_bake = False
-        channel.bake_image = None
+        channel.bake.image = None
     if image is not None and image.users == 0:
         bpy.data.images.remove(image)

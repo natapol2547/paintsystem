@@ -87,5 +87,5 @@ def test_strokes_are_saved_with_the_file(cube, tmp_path):
     bpy.ops.wm.save_as_mainfile(filepath=path)
     bpy.ops.wm.open_mainfile(filepath=path)
     tree = find.paint_system_tree(bpy.data.objects["Cube"].active_material)
-    image = next(row.layer.image for row in rows(tree.nodes["Channel Output"]) if row.layer.label == "Layer")
+    image = next(row.layer.image for row in rows(tree.channels["Color"]) if row.layer.label == "Layer")
     assert list(image.pixels[:4]) == [0.0, 1.0, 0.0, 1.0]

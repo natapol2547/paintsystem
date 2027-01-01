@@ -6,7 +6,7 @@ from paint_system.material import find, setup
 from paint_system.nodes import changes
 from paint_system.stack import images
 from paint_system.stack.active import active_channel, active_layer, select
-from paint_system.stack.read import mask_of, rows
+from paint_system.stack.read import group_output, mask_of, rows
 from paint_system.ui import icons
 
 ops = bpy.ops.paint_system
@@ -96,7 +96,7 @@ def test_every_kind_of_layer(cube):
     ops.new_folder()
     ops.new_solid_color_layer()
     ops.add_mask(size='CUSTOM', width=8, height=8)
-    for row in rows(tree().nodes["Channel Output"]):
+    for row in rows(tree().channels["Color"]):
         select(tree(), row.layer)
         for width in (180, 300):
             assert "Layer Settings" in layers(width=width, open_panels=EVERY_PANEL)
@@ -128,8 +128,9 @@ def test_base_color_of_other_channels(cube):
 def test_channel_settings(cube):
     assert not bpy.types.PAINT_SYSTEM_PT_channels.poll(bpy.context)
     setup.ensure_tree(cube)
-    list_and_alpha = ["Color", "Preview Channel", "Color", "Remove Channel", "Channel Settings", "Alpha Output"]
-    assert channels() == list_and_alpha
+    assert channels() == [
+        "Color", "Preview Channel", "Color", "Remove Channel", "Channel Settings",
+        "Alpha Output"]
     ops.add_channel(name="Roughness")
     assert channels()[-1] == "Alpha Output"
     for name, settings in (
@@ -246,15 +247,14 @@ def test_bake_controls(cube):
     assert "use_bake" in shown and any("Solid Color 1" in line for line in shown)
 
 
-def test_tree_without_a_channel(cube):
-    """Deleting the Channel Output in the node editor is allowed."""
+def test_tree_without_a_group_output(cube):
+    """Deleting the Group Output in the node editor is allowed. The next layer brings it back."""
     ops.new_solid_color_layer()
-    tree().nodes.remove(active_channel(tree()))
+    tree().nodes.remove(group_output(tree()))
     changes.flush()
-    assert "No Channel" in channels()
+    assert "Color" in channels()
     main()
-    assert "Add a channel to paint on" in layers()
-    ops.add_channel(name="Color")
+    assert not any("Solid Color" in line for line in layers())
     ops.new_solid_color_layer()
     assert any("Solid Color" in line for line in layers())
 

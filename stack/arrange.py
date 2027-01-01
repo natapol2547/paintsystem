@@ -1,7 +1,7 @@
 """Lays out the nodes of the stack, so a tree edited from the panel is readable in the node editor."""
-from ..nodes.common import LAYER, RESULT
+from ..nodes.common import LAYER
 from ..nodes.folder import CONTENTS
-from .read import channel_outputs, is_folder, layers, mask_of
+from .read import group_output, is_folder, layers, mask_of, top_slot
 
 COLUMN = 280.0
 ROW = 420.0
@@ -16,12 +16,15 @@ def arrange(tree):
 
     Layers that are only shown by linked ones are on the left.
     """
-    y = 0.0
+    y = right = 0.0
     seen = set()
-    for channel in channel_outputs(tree):
-        width, height = _place(channel.inputs[RESULT], 0.0, y, seen)
-        channel.location = (width, y)
+    for channel in tree.channels:
+        width, height = _place(top_slot(channel), 0.0, y, seen)
+        right = max(right, width)
         y -= height + STACK
+    output = group_output(tree)
+    if output is not None:
+        output.location = (right, 0.0)
     beside = [node for node in tree.nodes if node.name not in seen and _feeds_linked_layers(node)]
     for index, node in enumerate(beside, start=1):
         node.location = (-COLUMN * index, 0.0)

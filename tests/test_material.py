@@ -5,7 +5,7 @@ from paint_system.material import find, setup
 from paint_system.material.uv import ensure_uv_map
 from paint_system.stack import edit, images
 from paint_system.stack.active import active_channel, active_layer, select_channel
-from paint_system.stack.read import channel_outputs, is_data, rows
+from paint_system.stack.read import is_data, rows
 
 ops = bpy.ops.paint_system
 
@@ -136,14 +136,14 @@ def test_channels(cube):
     assert find.available_channels(material) == ["Metallic", "Roughness", "Emission", "Normal", "Height"]
 
     setup.add_channel(tree, "Roughness")
-    assert active_channel(tree).channel_name == "Roughness"
+    assert active_channel(tree).name == "Roughness"
     assert active_layer(tree) == rows(active_channel(tree))[0].layer
     assert "Roughness" not in find.available_channels(material)
     assert tuple(find.group_node(material).inputs["Roughness"].default_value) == (0.25, 0.25, 0.25, 1.0)
     assert principled(material).inputs["Roughness"].is_linked
 
     setup.remove_channel(active_channel(tree))
-    assert active_channel(tree).channel_name == "Color"
+    assert active_channel(tree).name == "Color"
     assert not principled(material).inputs["Roughness"].is_linked
     assert principled(material).inputs["Roughness"].default_value == 0.25
     assert len(tree.nodes) == 2
@@ -178,7 +178,7 @@ def test_height_goes_on_top_of_the_normal_map(cube, order):
     assert tuple(group.inputs["Normal"].default_value) == (0.5, 0.5, 1.0, 1.0)
 
     for name in order:
-        select_channel(tree, next(node for node in tree.nodes if getattr(node, "channel_name", None) == name))
+        select_channel(tree, tree.channels[name])
         setup.remove_channel(active_channel(tree))
     assert normals(material) == []
     setup.remove(material)
@@ -291,7 +291,7 @@ def test_only_the_color_channel_starts_with_an_alpha(cube):
     for sockets in (group.inputs, group.outputs):
         assert [name for name in sockets.keys() if "Alpha" in name] == ["Color Alpha"]
     ops.toggle_channel_alpha()
-    assert group.inputs[f"{active_channel(tree).channel_name} Alpha"].default_value == 1.0
+    assert group.inputs[f"{active_channel(tree).name} Alpha"].default_value == 1.0
 
 
 @pytest.mark.parametrize("has_texture", [False, True])
@@ -323,7 +323,7 @@ def test_removing_the_color_channel_restores_alpha(cube):
     principled(material).inputs["Alpha"].default_value = 0.75
     tree = setup.ensure_tree(cube)
     setup.add_channel(tree, "Roughness")
-    setup.remove_channel(channel_outputs(tree)[0])
+    setup.remove_channel(tree.channels[0])
     assert not principled(material).inputs["Alpha"].is_linked
     assert principled(material).inputs["Alpha"].default_value == 0.75
 

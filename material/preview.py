@@ -29,7 +29,7 @@ def show(material, channel):
     surface = output.inputs["Surface"]
     if surface.is_linked:
         links.new(surface.links[0].from_socket, mix.inputs[1])
-    links.new(find.group_node(material).outputs[channel.channel_name], gamma.inputs["Color"])
+    links.new(find.group_node(material).outputs[channel.name], gamma.inputs["Color"])
     links.new(gamma.outputs["Color"], emission.inputs["Color"])
     links.new(emission.outputs["Emission"], mix.inputs[2])
     links.new(mix.outputs["Shader"], surface)

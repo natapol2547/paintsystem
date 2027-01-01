@@ -6,7 +6,7 @@ import bpy
 from bpy.props import FloatVectorProperty
 
 from ..nodes import changes
-from ..nodes.channel_output import alpha_socket
+from ..nodes.channel import alpha_socket
 from . import find
 
 

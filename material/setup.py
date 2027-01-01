@@ -2,10 +2,9 @@
 import bpy
 
 from ..nodes import changes
-from ..nodes.channel_output import alpha_socket
+from ..nodes.channel import alpha_socket
 from ..nodes.tree import TREE_IDNAME
 from ..stack import edit, guides, images
-from ..stack.read import channel_outputs
 from . import find, preview
 
 NODE_SPACE = 260.0
@@ -46,7 +45,7 @@ def remove_channel(channel):
     """Remove a channel and its layers. The materials get back what they had before."""
     tree = channel.id_data
     for material in find.materials_using(tree):
-        _disconnect_channel(material, channel.channel_name)
+        _disconnect_channel(material, channel.name)
     edit.remove_channel(tree, channel)
     preview.follow(tree)
 
@@ -56,12 +55,12 @@ def set_alpha(channel, use_alpha):
     materials = find.materials_using(channel.id_data)
     if not use_alpha:
         for material in materials:
-            _disconnect(material, find.group_node(material), alpha_socket(channel.channel_name))
+            _disconnect(material, find.group_node(material), alpha_socket(channel.name))
     with changes.grouped():
         channel.use_alpha = use_alpha
     if use_alpha:
         for material in materials:
-            _connect_alpha(material, channel.channel_name)
+            _connect_alpha(material, channel.name)
 
 
 def remove(material):
@@ -70,8 +69,8 @@ def remove(material):
     group = find.group_node(material)
     tree = find.paint_system_tree(material)
     shader_group = group.node_tree
-    for channel in channel_outputs(tree):
-        _disconnect_channel(material, channel.channel_name)
+    for channel in tree.channels:
+        _disconnect_channel(material, channel.name)
     material.node_tree.nodes.remove(group)
     if not find.materials_using(tree):
         used = {getattr(node, "object", None) for node in tree.nodes}
@@ -87,13 +86,15 @@ def make_single_user(material):
     tree = find.paint_system_tree(material).copy()
     with changes.grouped():
         for node in tree.nodes:
-            for name in ("image", "bake_image"):
-                if getattr(node, name, None) is not None:
-                    setattr(node, name, images.duplicate(getattr(node, name)))
+            if getattr(node, "image", None) is not None:
+                node.image = images.duplicate(node.image)
             if getattr(node, "node_group", None) is not None:
                 node.node_group = node.node_group.copy()
             if getattr(node, "object", None) is not None:
                 node.object = guides.duplicate(node.object)
+        for channel in tree.channels:
+            if channel.bake.image is not None:
+                channel.bake.image = images.duplicate(channel.bake.image)
         changes.notify(tree)
 
     links = material.node_tree.links

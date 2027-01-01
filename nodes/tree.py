@@ -1,9 +1,11 @@
-from bpy.props import IntProperty, PointerProperty, StringProperty
+from bpy.props import CollectionProperty, IntProperty, PointerProperty, StringProperty
 from bpy.types import NodeTree
 
 from . import changes
+from .channel import PaintSystemChannel
 
 TREE_IDNAME = "PaintSystemTree"
+OUTPUT_IDNAME = "PaintSystemGroupOutputNode"
 
 
 class PaintSystemTree(NodeTree):
@@ -18,8 +20,9 @@ class PaintSystemTree(NodeTree):
         name="Shader Group", type=NodeTree,
         description="The shader nodes made from this tree. Edits to them are overwritten")
 
+    channels: CollectionProperty(type=PaintSystemChannel)
     active_channel: StringProperty(
-        name="Active Channel", description="Name of the Channel Output node shown in the Layers panel",
+        name="Active Channel", description="Identifier of the channel shown in the Layers panel",
         update=changes.notify_owner)
 
     change_count: IntProperty(description="Shows whether an undo went back over a change to the layers")
@@ -33,6 +36,12 @@ class PaintSystemTree(NodeTree):
 
     def update(self):
         changes.notify_soon(self)
+
+    def match_output(self):
+        """Give the Group Output an input for each channel."""
+        for node in self.nodes:
+            if node.bl_idname == OUTPUT_IDNAME:
+                node.match_channels()
 
 
 def is_paint_system_tree(tree):
