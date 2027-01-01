@@ -79,6 +79,41 @@ vec4 table(int row, float x) {
 }
 vec3 curves(int row, vec3 c) { return vec3(table(row, c.r).r, table(row, c.g).g, table(row, c.b).b); }
 """
+# As Blender reads images with the settings of an Image Texture node, except for linear ones that repeat.
+_IMAGES = """
+const int REPEAT = 0, EXTEND = 1, CLIP = 2, MIRROR = 3;
+vec4 pixel_of(sampler2D image, ivec2 p, int extension) {
+  ivec2 size = textureSize(image, 0);
+  ivec2 tile = ivec2(floor(vec2(p) / vec2(size))), inside = p - tile * size;
+  if (extension == CLIP && tile != ivec2(0)) return vec4(0.0);
+  if (extension == EXTEND) inside = clamp(p, ivec2(0), size - 1);
+  if (extension == MIRROR) inside += (tile & 1) * (size - 1 - 2 * inside);
+  return texelFetch(image, inside, 0);
+}
+vec4 closest(sampler2D image, vec2 place, int extension) {
+  return pixel_of(image, ivec2(floor(place * vec2(textureSize(image, 0)))), extension);
+}
+vec4 linear(sampler2D image, vec2 place, int extension) {
+  vec2 p = place * vec2(textureSize(image, 0)) - 0.5;
+  ivec2 corner = ivec2(floor(p));
+  vec2 part = fract(p);
+  return mix(
+    mix(pixel_of(image, corner, extension), pixel_of(image, corner + ivec2(1, 0), extension), part.x),
+    mix(pixel_of(image, corner + ivec2(0, 1), extension), pixel_of(image, corner + 1, extension), part.x), part.y);
+}
+vec4 cubic(sampler2D image, vec2 place, int extension) {
+  vec2 p = place * vec2(textureSize(image, 0)) - 0.5;
+  ivec2 corner = ivec2(floor(p));
+  vec2 b = fract(p), a = 1.0 - b;
+  vec2 weights[4] = vec2[4](
+    a * a * a / 6.0, 2.0 / 3.0 - b * b * (1.0 - b / 2.0), 2.0 / 3.0 - a * a * (1.0 - a / 2.0), b * b * b / 6.0);
+  vec4 sum = vec4(0.0);
+  for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++)
+    sum += pixel_of(image, corner + ivec2(x, y) - 1, extension) * weights[x].x * weights[y].y;
+  return sum;
+}
+"""
+_READ = {'Linear': "linear", 'Closest': "closest", 'Cubic': "cubic", 'Smart': "cubic"}
 
 
 class Unsupported(Exception):
@@ -247,7 +282,7 @@ class _Writer:
         for index, texture in enumerate(self.used_pictures):
             textures[f"picture{index}"] = texture
         source = "\n".join([
-            _LIBRARY, _TABLES if self.tables else "", _blend_functions("\n".join(self.lines)), "void main() {",
+            _LIBRARY, _IMAGES, _TABLES if self.tables else "", _blend_functions("\n".join(self.lines)), "void main() {",
             "vec2 uv = gl_FragCoord.xy / to_size;", *self.lines, f"result = {result};", "}"])
         return passes.draw(source, size, textures, to_size=tuple(map(float, size)))
 
@@ -293,10 +328,10 @@ class _Writer:
         finally:
             self.is_inside_layer = False
 
-    def _sample(self, images, name, image, place):
+    def _sample(self, images, name, image, place, code="texture({}, {})"):
         if image not in images:
             images.append(image)
-        return self._line("vec4", f"texture({name}{images.index(image)}, {place})")
+        return self._line("vec4", code.format(f"{name}{images.index(image)}", place))
 
     def _line(self, type, code):
         name = f"v{len(self.lines)}"
@@ -329,11 +364,12 @@ class _Writer:
     def image(self, node, socket):
         image = node.properties["image"]
         if (image is None or image.source not in {'FILE', 'GENERATED'} or 0 in image.size
-                or node.properties.get("extension", 'REPEAT') != 'REPEAT'
-                or node.properties.get("interpolation", 'Linear') != 'Linear'
                 or node.properties.get("projection", 'FLAT') != 'FLAT' or node.scope is not self.top):
             raise Unsupported
-        pixel = self._sample(self.images, "image", image, self._place(node))
+        read = _READ[node.properties.get("interpolation", 'Linear')]
+        extension = node.properties.get("extension", 'REPEAT')
+        code = "texture({}, {})" if (read, extension) == ("linear", 'REPEAT') else f"{read}({{}}, {{}}, {extension})"
+        pixel = self._sample(self.images, "image", image, self._place(node), code)
         if socket == "Alpha":
             return _Value("1.0" if image.alpha_mode == 'NONE' else f"{pixel}.a", False)
         if image.colorspace_settings.is_data or image.alpha_mode in {'NONE', 'CHANNEL_PACKED'}:

@@ -1,5 +1,6 @@
 from math import pi
 
+import bpy
 import numpy as np
 import pytest
 
@@ -117,6 +118,16 @@ def test_image_moved_on_its_uv_map(tree):
     check(tree)
 
 
+@pytest.mark.parametrize("extension", ['REPEAT', 'EXTEND', 'CLIP', 'MIRROR'])
+@pytest.mark.parametrize("interpolation", ['Linear', 'Closest', 'Cubic', 'Smart'])
+def test_image_settings(tree, interpolation, extension):
+    """A corner of the image, where its pixels are as large as a block. The rest shows its extension."""
+    edit.add_layer(
+        tree, IMAGE, "Paint", **paint("Paint", 2, is_opaque=True), interpolation=interpolation, extension=extension,
+        mapping_location=(-0.125, 0.875, 0.0), mapping_scale=(0.25, 0.25, 1.0))
+    check(tree, limit=3.0)
+
+
 @pytest.mark.parametrize("size", [SIZE // 4, SIZE * 4])
 def test_image_of_another_size(tree, size):
     """See-through pixels are left out: between two of them, Cycles and EEVEE don't show the same color either."""
@@ -151,4 +162,20 @@ def test_node_groups(tree, kind):
         elif node.type == 'VALTORGB':
             node.color_ramp.elements.new(0.4).color = (0.9, 0.2, 0.1, 1.0)
     edit.add_layer(tree, GROUP, kind, node_group=group, opacity=0.6)
+    check(tree)
+
+
+def test_alpha_of_a_node_group(tree):
+    """It fades the change that the group makes."""
+    edit.add_layer(tree, IMAGE, "Below", **paint("Below", 1))
+    group = bpy.data.node_groups.new("Invert a Little", "ShaderNodeTree")
+    for name, in_out, kind in (("Color", 'INPUT', "Color"), ("Color", 'OUTPUT', "Color"), ("Alpha", 'OUTPUT', "Float")):
+        group.interface.new_socket(name, in_out=in_out, socket_type=f"NodeSocket{kind}")
+    source, invert, alpha, output = (
+        group.nodes.new(name) for name in ("NodeGroupInput", "ShaderNodeInvert", "ShaderNodeValue", "NodeGroupOutput"))
+    alpha.outputs[0].default_value = 0.3
+    group.links.new(source.outputs["Color"], invert.inputs["Color"])
+    group.links.new(invert.outputs["Color"], output.inputs["Color"])
+    group.links.new(alpha.outputs[0], output.inputs["Alpha"])
+    edit.add_layer(tree, GROUP, "Group", node_group=group)
     check(tree)
