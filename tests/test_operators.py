@@ -119,6 +119,10 @@ def test_channels(cube):
     assert active_channel(tree()).name == "Color"
     with pytest.raises(RuntimeError):
         ops.add_channel(name="Color")
+    ops.add_custom_channel(name="Mask", type='VALUE')
+    ops.new_image_layer(size='CUSTOM', width=8, height=8)
+    assert active_channel(tree()).name == "Mask"
+    assert active_layer(tree()).image.colorspace_settings.is_data
 
 
 def test_material_without_a_surface(cube):

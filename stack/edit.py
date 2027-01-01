@@ -17,12 +17,12 @@ from .read import (
     with_contents)
 
 
-def add_channel(tree, name):
+def add_channel(tree, name, **settings):
     """Add a channel with only a Base layer, and make it the active one. Only Color has an alpha to begin with."""
     with changes.grouped():
         _ensure_output(tree)
-        channel = new_channel(tree, name)
-        channel.use_alpha = name == "Color"
+        channel = new_channel(tree, name, **settings)
+        channel.use_alpha = channel.paints == "Color"
         base = tree.nodes.new(PaintSystemBaseNode.bl_idname)
         base.label = "Base"
         tree.links.new(base.outputs[RESULT], top_slot(channel))

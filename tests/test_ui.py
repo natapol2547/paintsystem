@@ -122,6 +122,9 @@ def test_base_color_of_other_channels(cube):
     setup.ensure_tree(cube)
     ops.add_channel(name="Roughness")
     ops.new_solid_color_layer()
+    assert "Base | default_value | mute" in layers()
+    ops.add_channel(name="Emission")
+    ops.new_solid_color_layer()
     assert "default_value | Base | mute" in layers()
 
 
@@ -129,7 +132,7 @@ def test_channel_settings(cube):
     assert not bpy.types.PAINT_SYSTEM_PT_channels.poll(bpy.context)
     setup.ensure_tree(cube)
     assert channels() == [
-        "Color", "Preview Channel", "Color", "Remove Channel", "Move Channel", "Move Channel", "Channel Settings",
+        "Color", "Preview Channel", "name", "Remove Channel", "Move Channel", "Move Channel", "Channel Settings",
         "Alpha Output"]
     ops.add_channel(name="Roughness")
     assert channels()[-1] == "Alpha Output"
@@ -138,6 +141,8 @@ def test_channel_settings(cube):
             ("Emission", ["default_value"])):
         ops.add_channel(name=name)
         assert channels()[channels().index("Alpha Output") + 1:] == settings
+    ops.add_custom_channel(type='VECTOR')
+    assert channels()[-1] == "Not linked to the shader yet"
 
 
 def test_warning_before_painting_on_the_original_image(cube):
@@ -168,9 +173,9 @@ def test_node_editor_follows_the_object(cube):
 def test_channels_and_menus(cube):
     ops.new_image_layer(size='CUSTOM', width=8, height=8)
     ops.add_channel(name="Roughness")
-    assert {"Color", "Roughness"} <= set(channels())
-    assert channels().count("Roughness") == channels(width=200).count("Roughness") + 1  # no name in the header
-    assert {"Color", "Roughness"} <= set(draw(bpy.types.PAINT_SYSTEM_PT_channel))
+    assert channels().count("name") == 2
+    assert "Roughness" in channels() and "Roughness" not in channels(width=200)  # no name in the header
+    assert draw(bpy.types.PAINT_SYSTEM_PT_channel).count("name") == 2
     for name in ("add_layer", "add_gradient", "add_texture", "add_adjustment", "add_geometry", "layer", "add_channel"):
         assert draw(getattr(bpy.types, f"PAINT_SYSTEM_MT_{name}"))
 

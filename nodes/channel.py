@@ -1,9 +1,39 @@
-"""The channels of a tree, each painting one input of the material."""
+"""The channels of a tree, such as the color or the roughness of a material."""
+from itertools import count
+from typing import NamedTuple
+
 import bpy
-from bpy.props import BoolProperty, PointerProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, PointerProperty, StringProperty
 from bpy.types import PropertyGroup
 
 from .changes import notify_owner
+
+
+TYPES = [
+    ('COLOR', "Color", "Red, green and blue"),
+    ('VALUE', "Value", "One number, such as a mask"),
+    ('VECTOR', "Vector", "Three numbers, such as a direction"),
+]
+COLOR_SPACES = [
+    ('COLOR', "Color", "For what you see, such as the color of a surface"),
+    ('NON_COLOR', "Non-Color", "For numbers that the shader calculates with"),
+]
+
+
+class Kind(NamedTuple):
+    type: str
+    color_space: str
+
+
+# The channels that Paint System links to the shader by itself.
+STANDARD = {
+    "Color": Kind('COLOR', 'COLOR'),
+    "Metallic": Kind('VALUE', 'NON_COLOR'),
+    "Roughness": Kind('VALUE', 'NON_COLOR'),
+    "Emission": Kind('COLOR', 'COLOR'),
+    "Normal": Kind('COLOR', 'NON_COLOR'),  # the color of a Normal Map node
+    "Height": Kind('VALUE', 'NON_COLOR'),
+}
 
 
 def alpha_socket(channel_name):
@@ -22,7 +52,12 @@ class PaintSystemBake(PropertyGroup):
 
 
 def _on_rename(channel, context):
-    channel.id_data.match_output()
+    tree = channel.id_data
+    name = _unused_name(channel.name.strip() or "Channel", [other for other in tree.channels if other != channel])
+    if channel.name != name:
+        channel.name = name  # which calls this again
+        return
+    tree.match_output()
     notify_owner(channel, context)
 
 
@@ -30,6 +65,9 @@ class PaintSystemChannel(PropertyGroup):
     """The settings of a channel. Its layers are plugged into the Group Output."""
     name: StringProperty(name="Name", maxlen=60, update=_on_rename)
     identifier: StringProperty(description="Stays the same when the channel gets another name")
+    paints: StringProperty(description="Which of the standard channels it is. Empty for a custom one")
+    type: EnumProperty(name="Type", items=TYPES)
+    color_space: EnumProperty(name="Color Space", items=COLOR_SPACES)
     use_alpha: BoolProperty(
         name="Alpha Output", description="Give the shader group an output for where the channel has paint",
         update=notify_owner)
@@ -42,23 +80,30 @@ class PaintSystemChannel(PropertyGroup):
         return self.use_bake and self.bake.image is not None
 
 
-def new_channel(tree, name, identifier=""):
+def new_channel(tree, name, identifier="", paints="", type='COLOR', color_space='COLOR'):
     """Add a channel to the list of a tree. The list moves in memory, so references to other channels break."""
-    name = _unused(name, {channel.name for channel in tree.channels})
-    identifier = _unused(identifier or name, {channel.identifier for channel in tree.channels})
+    name = _unused_name(name, tree.channels)
+    taken = {channel.identifier for channel in tree.channels}
+    identifier = next(option for option in _numbered(identifier or name) if option not in taken)
     channel = tree.channels.add()
     channel.identifier = identifier
+    channel.paints = paints
+    channel.type = type
+    channel.color_space = color_space
     channel.name = name
     return channel
 
 
-def _unused(name, taken):
-    number = 1
-    unused = name
-    while unused in taken:
-        unused = f"{name}.{number:03}"
-        number += 1
-    return unused
+def _unused_name(name, channels):
+    """A name for a channel whose sockets have other names than those of the given channels."""
+    taken = {socket for channel in channels for socket in (channel.name, alpha_socket(channel.name))}
+    return next(option for option in _numbered(name) if taken.isdisjoint({option, alpha_socket(option)}))
+
+
+def _numbered(name):
+    yield name
+    for number in count(1):
+        yield f"{name}.{number:03}"
 
 
 classes = (PaintSystemBake, PaintSystemChannel)

@@ -3,6 +3,7 @@ import pytest
 
 from paint_system import bake
 from paint_system.material import find, setup
+from paint_system.nodes import changes
 from paint_system.paint.canvas import canvas_of
 from paint_system.stack import edit, images
 from paint_system.stack.active import active_channel
@@ -150,6 +151,21 @@ def test_data_channels_bake_without_color_conversion(plane):
     setup.add_channel(tree, "Roughness")
     edit.add_layer(tree, SOLID, "Rough", color=(0.25, 0.25, 0.25, 1.0))
     assert pixel(start_bake(plane).bake.image) == (0.25, 0.25, 0.25, 1.0)
+
+
+@pytest.mark.parametrize("type, shown", [
+    ('COLOR', (0.25, 0.5, 0.75)), ('VECTOR', (0.25, 0.5, 0.75)), ('VALUE', (0.4649,) * 3)])
+def test_custom_channels_bake(plane, type, shown):
+    """A Value channel holds how light the paint is."""
+    tree = find.paint_system_tree(plane.active_material)
+    setup.add_custom_channel(tree, "Mask", type, 'NON_COLOR')
+    layer = edit.add_layer(tree, SOLID, "Paint", color=(0.25, 0.5, 0.75, 1.0))
+    assert pixel(start_bake(plane).bake.image) == (*shown, 1.0)
+    bake.remove_bake(active_channel(tree))
+    for hidden in (layer, rows(active_channel(tree))[-1].layer):
+        hidden.mute = True
+    changes.notify(tree)
+    assert pixel(start_bake(plane).bake.image) == (0.0, 0.0, 0.0, 1.0)
 
 
 def test_bake_every_object_that_uses_the_material(plane):

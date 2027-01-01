@@ -60,9 +60,9 @@ def test_an_existing_texture_feeds_the_group(cube):
     before = snapshot(material)
     assert find.base(material).node == texture
 
-    setup.ensure_tree(cube)
+    tree = setup.ensure_tree(cube)
     assert find.group_node(material).inputs["Color"].links[0].from_node == texture
-    assert find.base(material).node == texture
+    assert find.base(material, tree.channels["Color"]).node == texture
 
     setup.remove(material)
     assert snapshot(material) == before
@@ -139,7 +139,7 @@ def test_channels(cube):
     assert active_channel(tree).name == "Roughness"
     assert active_layer(tree) == rows(active_channel(tree))[0].layer
     assert "Roughness" not in find.available_channels(material)
-    assert tuple(find.group_node(material).inputs["Roughness"].default_value) == (0.25, 0.25, 0.25, 1.0)
+    assert find.group_node(material).inputs["Roughness"].default_value == 0.25
     assert principled(material).inputs["Roughness"].is_linked
 
     setup.remove_channel(active_channel(tree))
@@ -174,7 +174,7 @@ def test_height_goes_on_top_of_the_normal_map(cube, order):
         setup.add_channel(tree, name)
     assert normals(material) == [BUMP, NORMAL_MAP]
     group = find.group_node(material)
-    assert tuple(group.inputs["Height"].default_value) == (0.5, 0.5, 0.5, 1.0)
+    assert group.inputs["Height"].default_value == 0.5
     assert tuple(group.inputs["Normal"].default_value) == (0.5, 0.5, 1.0, 1.0)
 
     for name in order:
@@ -182,6 +182,69 @@ def test_height_goes_on_top_of_the_normal_map(cube, order):
         setup.remove_channel(active_channel(tree))
     assert normals(material) == []
     setup.remove(material)
+    assert snapshot(material) == before
+
+
+def test_renamed_channels_still_paint_the_same(cube):
+    material = cube.active_material
+    before = snapshot(material)
+    tree = setup.ensure_tree(cube)
+    for name in find.available_channels(material):
+        setup.add_channel(tree, name)
+    linked = {channel.name: find.group_node(material).outputs[channel.name].links[0].to_socket
+              for channel in tree.channels}
+    for channel in tree.channels:
+        channel.name = f"My {channel.name}"
+    group = find.group_node(material)
+    assert {name: group.outputs[f"My {name}"].links[0].to_socket for name in linked} == linked
+    assert find.available_channels(material) == []
+    assert alpha_source(material) == "My Color Alpha"
+    assert find.normal_node(material, tree.channels["My Height"]).bl_idname == BUMP
+    assert find.strength_inputs(material, tree.channels["My Emission"])
+    material.paint_system_base_color = (1.0, 0.0, 0.0, 0.5)
+    assert group.inputs["My Color Alpha"].default_value == 0.5
+    material.paint_system_base_color = (0.8, 0.8, 0.8, 1.0)
+    setup.remove(material)
+    assert snapshot(material) == before
+
+
+def test_channel_names_are_unique(cube):
+    tree = setup.ensure_tree(cube)
+    setup.add_custom_channel(tree, "Color", 'COLOR', 'COLOR')
+    setup.add_custom_channel(tree, "Color Alpha", 'VALUE', 'NON_COLOR')  # the name of a socket of Color
+    setup.add_custom_channel(tree, "Glow", 'COLOR', 'COLOR')
+    names = [channel.name for channel in tree.channels]
+    assert names == ["Color", "Color.001", "Color Alpha.001", "Glow"]
+    tree.channels["Glow"].name = "Color"
+    tree.channels["Color Alpha.001"].name = " "
+    assert [channel.name for channel in tree.channels] == ["Color", "Color.001", "Channel", "Color.002"]
+    assert [socket.name for socket in group_output(tree).inputs] == [channel.name for channel in tree.channels]
+
+
+@pytest.mark.parametrize("type, color_space, socket, base", [
+    ('COLOR', 'COLOR', 'RGBA', (1.0, 1.0, 1.0, 1.0)),
+    ('COLOR', 'NON_COLOR', 'RGBA', (1.0, 1.0, 1.0, 1.0)),
+    ('VALUE', 'NON_COLOR', 'VALUE', 0.0),
+    ('VECTOR', 'NON_COLOR', 'VECTOR', (0.0, 0.0, 0.0)),
+])
+def test_custom_channels(cube, type, color_space, socket, base):
+    material = cube.active_material
+    tree = setup.ensure_tree(cube)
+    before = snapshot(material)
+    setup.add_custom_channel(tree, "Metallic", type, color_space)  # the name alone does not link it
+    channel = active_channel(tree)
+    group = find.group_node(material)
+    assert not group.outputs["Metallic"].is_linked
+    assert group.inputs["Metallic"].type == group.outputs["Metallic"].type == socket
+    value = group.inputs["Metallic"].default_value
+    assert (value if socket == 'VALUE' else tuple(value)) == base
+    assert is_data(channel) == (color_space == 'NON_COLOR')
+    assert "Metallic" in find.available_channels(material)
+
+    emission = material.node_tree.nodes.new("ShaderNodeEmission")
+    material.node_tree.links.new(group.outputs["Metallic"], emission.inputs["Strength"])
+    setup.remove_channel(channel)
+    material.node_tree.nodes.remove(emission)
     assert snapshot(material) == before
 
 
@@ -197,7 +260,7 @@ def test_the_material_has_a_normal_map_already(cube):
     setup.add_channel(tree, "Height")
     group = find.group_node(material)
     assert group.inputs["Normal"].links[0].from_node == texture
-    assert find.normal_node(material, "Normal") == normal_map
+    assert find.normal_node(material, tree.channels["Normal"]) == normal_map
     assert normals(material) == [BUMP, NORMAL_MAP]
     setup.remove(material)
     assert snapshot(material) == before
@@ -245,7 +308,7 @@ def test_emission_after_the_shader_was_replaced(cube):
     material.node_tree.links.new(group.outputs["Emission"], diffuse.inputs["Roughness"])
     material.node_tree.links.new(diffuse.outputs[0], node_of(material, "ShaderNodeOutputMaterial").inputs["Surface"])
     nodes.remove(shader)
-    assert find.strength_inputs(material, "Emission") == []
+    assert find.strength_inputs(material, tree.channels["Emission"]) == []
     setup.remove(material)
     assert find.group_node(material) is None
 

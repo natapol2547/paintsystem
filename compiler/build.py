@@ -10,6 +10,8 @@ from .blend import CLEAR, add_blend, add_clipped, add_fade, add_mix
 
 COLUMN = 300.0
 ROW = -600.0
+SOCKETS = {'COLOR': "NodeSocketColor", 'VALUE': "NodeSocketFloat", 'VECTOR': "NodeSocketVector"}
+EMPTY = {'COLOR': CLEAR, 'VALUE': 0.0, 'VECTOR': (0.0, 0.0, 0.0)}
 
 
 def socket_key(channel, part, in_out):
@@ -29,7 +31,7 @@ def build_plan(tree):
         if channel.is_baked():
             color, alpha = stack.add_bake()
         else:
-            color, alpha = stack.add(top_slot(channel), below=None) or (CLEAR, 0.0)
+            color, alpha = stack.add(top_slot(channel), below=None) or (EMPTY[channel.type], 0.0)
         results[socket_key(channel, "color", 'OUTPUT')] = color
         if channel.use_alpha:
             results[socket_key(channel, "alpha", 'OUTPUT')] = alpha
@@ -75,11 +77,13 @@ def plan_filters(channel, add_base=None):
 
 def _add_channel_sockets(plan, channel):
     name = channel.name
+    start = (1.0, 1.0, 1.0, 1.0) if channel.type == 'COLOR' else EMPTY[channel.type]
+    is_factor = channel.type == 'VALUE' and channel.paints != ""
     for in_out in ('OUTPUT', 'INPUT'):
         is_input = in_out == 'INPUT'
         plan.add_socket(
-            socket_key(channel, "color", in_out), name, in_out, "NodeSocketColor",
-            default=(1.0, 1.0, 1.0, 1.0) if is_input else None)
+            socket_key(channel, "color", in_out), name, in_out, SOCKETS[channel.type],
+            default=start if is_input else None, limits=(0.0, 1.0) if is_input and is_factor else None)
         if channel.use_alpha:
             plan.add_socket(
                 socket_key(channel, "alpha", in_out), alpha_socket(name), in_out, "NodeSocketFloat",

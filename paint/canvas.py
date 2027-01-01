@@ -25,7 +25,7 @@ def canvas_of(material):
     if layer is None or channel.is_baked():
         return Canvas()
     if is_base(layer):
-        source = find.base(material, channel.name)
+        source = find.base(material, channel)
         return Canvas(getattr(source.node, "image", None) if source is not None else None)
     node = source_of(tree.nodes.active)  # of the layer, or its mask
     if layer.lock or getattr(node, "lock", False) or not is_paintable(node):

@@ -25,7 +25,7 @@ def fingerprint(material, channel):
 
 
 def _base(material, channel):
-    source = find.base(material, channel.name)
+    source = find.base(material, channel)
     if source is None:
         return None
     if source.node is None:

@@ -2,14 +2,13 @@
 import bpy
 
 from ..nodes import changes
-from ..nodes.channel import alpha_socket
+from ..nodes.channel import STANDARD, alpha_socket
 from ..nodes.tree import TREE_IDNAME
 from ..stack import edit, guides, images
 from . import find, preview
 
 NODE_SPACE = 260.0
 BUMP = {"Height": 0.5, "Distance": 0.05, "Filter Width": 1.0}  # so that paint can go up and down, and edges show
-COLOR_ALPHA = alpha_socket("Color")
 MADE = "paint_system_made"  # marks a node that is only there for a channel
 EMISSION = "paint_system_emission"  # on the group node: the emission color of a shader that had it turned off
 
@@ -24,20 +23,28 @@ def ensure_tree(obj):
     if shader is None:
         raise ValueError(f'"{material.name}" has no Principled or Diffuse BSDF to paint on')
     tree = bpy.data.node_groups.new(material.name, TREE_IDNAME)
-    edit.add_channel(tree, "Color")
+    channel = _new_standard_channel(tree, "Color")
     group = material.node_tree.nodes.new("ShaderNodeGroup")
     group.node_tree = tree.shader_group
     group.width = 200.0
     group.location = shader.location.x - NODE_SPACE, shader.location.y
-    _connect_channel(material, "Color")
+    _connect_channel(material, channel)
     return tree
 
 
-def add_channel(tree, name):
-    """Add a channel to every material that shows the layers."""
-    edit.add_channel(tree, name)
+def add_channel(tree, paints):
+    """Add a standard channel, and link it in every material that shows the layers."""
+    channel = _new_standard_channel(tree, paints)
     for material in find.materials_using(tree):
-        _connect_channel(material, name)
+        _connect_channel(material, channel)
+    preview.follow(tree)
+
+
+def add_custom_channel(tree, name, type, color_space):
+    """Add a channel that the artist links to what it is for. Under its layers, it is white or 0."""
+    channel = edit.add_channel(tree, name, type=type, color_space=color_space)
+    for material in find.materials_using(tree):
+        _set_value(find.group_node(material).inputs[channel.name], 1.0 if type == 'COLOR' else 0.0)
     preview.follow(tree)
 
 
@@ -45,7 +52,7 @@ def remove_channel(channel):
     """Remove a channel and its layers. The materials get back what they had before."""
     tree = channel.id_data
     for material in find.materials_using(tree):
-        _disconnect_channel(material, channel.name)
+        _disconnect_channel(material, channel)
     edit.remove_channel(tree, channel)
     preview.follow(tree)
 
@@ -60,7 +67,7 @@ def set_alpha(channel, use_alpha):
         channel.use_alpha = use_alpha
     if use_alpha:
         for material in materials:
-            _connect_alpha(material, channel.name)
+            _connect_alpha(material, channel)
 
 
 def remove(material):
@@ -70,7 +77,7 @@ def remove(material):
     tree = find.paint_system_tree(material)
     shader_group = group.node_tree
     for channel in tree.channels:
-        _disconnect_channel(material, channel.name)
+        _disconnect_channel(material, channel)
     material.node_tree.nodes.remove(group)
     if not find.materials_using(tree):
         used = {getattr(node, "object", None) for node in tree.nodes}
@@ -134,31 +141,36 @@ def _ensure_material(obj):
     return material
 
 
-def _connect_channel(material, name):
+def _new_standard_channel(tree, paints):
+    type, color_space = STANDARD[paints]
+    return edit.add_channel(tree, paints, paints=paints, type=type, color_space=color_space)
+
+
+def _connect_channel(material, channel):
     group = find.group_node(material)
     shader = find.surface(material)
-    if shader is None or name not in find.SURFACE_INPUTS[shader.bl_idname]:
+    if shader is None or channel.paints not in find.SURFACE_INPUTS[shader.bl_idname]:
         return
-    if name in find.NORMAL_NODES:
-        target = _normal_input(material, shader, name)
+    if channel.paints in find.NORMAL_NODES:
+        target = _normal_input(material, shader, channel.paints)
     else:
-        target = shader.inputs[find.SURFACE_INPUTS[shader.bl_idname][name]]
-    _connect(material, group, name, target)
-    if name == "Color":
-        _connect_alpha(material, name)
-    elif name == "Emission":
-        _turn_on_emission(group, shader)
+        target = shader.inputs[find.SURFACE_INPUTS[shader.bl_idname][channel.paints]]
+    _connect(material, group, channel.name, target)
+    if channel.paints == "Color":
+        _connect_alpha(material, channel)
+    elif channel.paints == "Emission":
+        _turn_on_emission(group.inputs[channel.name], shader)
 
 
-def _disconnect_channel(material, name):
+def _disconnect_channel(material, channel):
     """Give the shader back what it had before the channel."""
     group = find.group_node(material)
-    normal_node = find.normal_node(material, name)
-    targets = [link.to_node for link in group.outputs[name].links]
-    _disconnect(material, group, name)
-    if name == "Color" and COLOR_ALPHA in group.inputs:
-        _disconnect(material, group, COLOR_ALPHA)
-    elif name == "Emission" and EMISSION in group:
+    normal_node = find.normal_node(material, channel)
+    targets = [link.to_node for link in group.outputs[channel.name].links]
+    _disconnect(material, group, channel.name)
+    if channel.paints == "Color" and channel.use_alpha:
+        _disconnect(material, group, alpha_socket(channel.name))
+    elif channel.paints == "Emission" and EMISSION in group:
         for shader in targets:
             if "Emission Strength" in shader.inputs:
                 shader.inputs["Emission Strength"].default_value = 0.0
@@ -168,27 +180,27 @@ def _disconnect_channel(material, name):
         _take_out(material, normal_node)
 
 
-def _turn_on_emission(group, shader):
+def _turn_on_emission(base, shader):
     """Paint can only glow with a strength above 0. Without paint, a shader that had 0 should stay dark."""
     strength = shader.inputs["Emission Strength"]
-    if strength.is_linked or strength.default_value > 0.0 or group.inputs["Emission"].is_linked:
+    if strength.is_linked or strength.default_value > 0.0 or base.is_linked:
         return
     strength.default_value = 1.0
-    group[EMISSION] = tuple(group.inputs["Emission"].default_value)
-    group.inputs["Emission"].default_value = (0.0, 0.0, 0.0, 1.0)
+    base.node[EMISSION] = _value(base)
+    _set_value(base, 0.0)
 
 
-def _normal_input(material, shader, name):
+def _normal_input(material, shader, paints):
     """The input that the Height or Normal channel paints. Adds the node that it belongs to if there is none."""
-    idname, input_name = find.NORMAL_NODES[name]
+    idname, input_name = find.NORMAL_NODES[paints]
     in_use, first = find.normal_nodes(shader)
     node = next((node for node in in_use if node.bl_idname == idname), None)
     if node is None:
-        target = shader.inputs["Normal"] if name == "Height" else first
+        target = shader.inputs["Normal"] if paints == "Height" else first
         node = material.node_tree.nodes.new(idname)
         node[MADE] = True
         node.location = shader.location.x - NODE_SPACE, shader.location.y - 400.0 - 200.0 * len(in_use)
-        if name == "Height":
+        if paints == "Height":
             for socket in node.inputs:
                 if socket.name in BUMP:
                     socket.default_value = BUMP[socket.name]
@@ -213,14 +225,15 @@ def _take_out(material, node):
     material.node_tree.nodes.remove(node)
 
 
-def _connect_alpha(material, channel_name):
+def _connect_alpha(material, channel):
     """Let the alpha of the Color channel drive the shader's Alpha. What is under the layers covers all of the others."""
     group = find.group_node(material)
     shader = find.surface(material)
-    if channel_name == "Color" and shader is not None and "Alpha" in shader.inputs:
-        _connect(material, group, COLOR_ALPHA, shader.inputs["Alpha"])
+    alpha = alpha_socket(channel.name)
+    if channel.paints == "Color" and shader is not None and "Alpha" in shader.inputs:
+        _connect(material, group, alpha, shader.inputs["Alpha"])
     else:
-        group.inputs[alpha_socket(channel_name)].default_value = 1.0
+        group.inputs[alpha].default_value = 1.0
 
 
 def _connect(material, group, name, target):
@@ -252,16 +265,19 @@ def _disconnect(material, group, name):
 
 
 def _value(socket):
-    """The value of a socket when nothing is linked to it: a number, or a tuple for colors."""
-    return tuple(socket.default_value) if socket.type == 'RGBA' else socket.default_value
+    """The value of a socket when nothing is linked to it: a number, or a tuple for colors and vectors."""
+    return tuple(socket.default_value) if socket.type in {'RGBA', 'VECTOR'} else socket.default_value
 
 
 def _set_value(socket, value):
-    """Set a color from a number or the other way around, if the socket holds one of the two."""
+    """Set a color, a vector or a number from any of these, if the socket holds one."""
+    numbers = value if isinstance(value, tuple) else (value, value, value)
     if socket.type == 'RGBA':
-        socket.default_value = value if isinstance(value, tuple) else (value, value, value, 1.0)
+        socket.default_value = numbers if len(numbers) == 4 else (*numbers, 1.0)
+    elif socket.type == 'VECTOR':
+        socket.default_value = numbers[:3]
     elif socket.type == 'VALUE':
-        socket.default_value = value[0] if isinstance(value, tuple) else value
+        socket.default_value = numbers[0]
 
 
 def _make_room(source, group):

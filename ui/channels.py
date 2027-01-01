@@ -3,6 +3,7 @@ from bpy.types import Menu, Panel, UIList
 
 from ..material import find, preview
 from ..nodes import changes
+from ..nodes.channel import STANDARD
 from ..nodes.tree import PaintSystemTree
 from ..operators.common import current_channel, current_tree, mesh_object
 from ..stack.active import active_channel, select_channel
@@ -11,15 +12,22 @@ from .main import SidebarPanel, is_wide
 from .menus import HeaderPopover
 
 
-def channel_icon(name):
-    kinds = {"Color": "color_socket", "Emission": "color_socket", "Normal": "vector_socket"}
-    return icon(kinds.get(name, "float_socket"))
+TYPE_ICONS = {'COLOR': "color_socket", 'VALUE': "float_socket", 'VECTOR': "vector_socket"}
+
+
+def channel_icon(channel):
+    return standard_icon(channel.paints) if channel.paints else icon(TYPE_ICONS[channel.type])
+
+
+def standard_icon(name):
+    return icon("vector_socket" if name == "Normal" else TYPE_ICONS[STANDARD[name].type])
 
 
 class PAINT_SYSTEM_UL_channels(UIList):
     def draw_item(self, context, layout, tree, channel, _icon, active_data, active_property, index=0, flt_flag=0):
         row = layout.row(align=True)
-        row.label(text=channel.name, **channel_icon(channel.name))
+        row.label(**channel_icon(channel))
+        row.prop(channel, "name", text="", emboss=False)
         if channel.is_baked():
             row.label(text="Baked", **icon("bake"))
 
@@ -43,7 +51,7 @@ class PAINT_SYSTEM_PT_channels(SidebarPanel, Panel):
             return
         self.layout.popover(
             "PAINT_SYSTEM_PT_channel", text=channel.name if is_wide(context) else "",
-            **channel_icon(channel.name))
+            **channel_icon(channel))
         self.layout.operator(
             "paint_system.preview_channel", text="", depress=preview.is_on(context.object.active_material),
             **icon("channel"))
@@ -71,11 +79,12 @@ class PAINT_SYSTEM_MT_add_channel(Menu):
     bl_label = "Add Channel"
 
     def draw(self, context):
-        names = find.available_channels(mesh_object(context).active_material)
-        for name in names:
-            self.layout.operator("paint_system.add_channel", text=name, **channel_icon(name)).name = name
-        if not names:
-            self.layout.label(text="Every input already has a channel")
+        layout = self.layout
+        layout.operator_context = 'INVOKE_REGION_WIN'
+        for name in find.available_channels(mesh_object(context).active_material):
+            layout.operator("paint_system.add_channel", text=name, **standard_icon(name)).name = name
+        layout.separator()
+        layout.operator("paint_system.add_custom_channel", text="Custom...", **icon("channel"))
 
 
 def _draw_list(layout, tree):
@@ -102,12 +111,14 @@ def _draw_settings(layout, context, channel):
     column.operator(
         "paint_system.toggle_channel_alpha", depress=channel.use_alpha,
         icon='CHECKBOX_HLT' if channel.use_alpha else 'CHECKBOX_DEHLT')
-    node = find.normal_node(material, channel.name)
+    if not find.group_node(material).outputs[channel.name].is_linked:
+        column.label(text="Not linked to the shader yet", icon='INFO')
+    node = find.normal_node(material, channel)
     if node is not None and node.bl_idname == "ShaderNodeNormalMap":
         column.prop(node, "space")
         if node.space == 'TANGENT':
             column.prop_search(node, "uv_map", context.object.data, "uv_layers", icon='GROUP_UVS')
-    for socket in find.strength_inputs(material, channel.name):
+    for socket in find.strength_inputs(material, channel):
         row = column.row()
         row.enabled = not socket.is_linked
         row.prop(socket, "default_value", text=socket.name)

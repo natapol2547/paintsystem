@@ -4,8 +4,9 @@ import pytest
 from paint_system.bake.outdated import is_outdated
 from paint_system.material import find
 from paint_system.nodes import changes
+from paint_system.nodes.channel import STANDARD
 from paint_system.stack.active import active_channel
-from paint_system.stack.read import group_output, rows, top_slot
+from paint_system.stack.read import group_output, is_data, rows, top_slot
 
 ops = bpy.ops.paint_system
 
@@ -42,7 +43,8 @@ def reopen_as_old(path):
 
 
 @pytest.fixture
-def painted(cube):
+def painted(cube, monkeypatch):
+    monkeypatch.setitem(STANDARD, "Roughness", STANDARD["Roughness"]._replace(type='COLOR'))  # as it was then
     ops.new_solid_color_layer()
     ops.add_channel(name="Roughness")
     ops.new_solid_color_layer()
@@ -59,6 +61,20 @@ def test_channels_move_to_the_list(painted, tmp_path):
     assert active_channel(tree()).name == "Roughness"
     assert [node.bl_label for node in tree().nodes].count("Group Output") == 1
     assert not any(node.bl_label == "Channel Output" for node in tree().nodes)
+
+
+def test_channels_know_what_they_paint(painted, tmp_path):
+    before = links()
+    for channel in tree().channels:  # as in build 8
+        for name in ("paints", "type", "color_space"):
+            channel.property_unset(name)
+    bpy.ops.wm.save_as_mainfile(filepath=str(tmp_path / "old.blend"))
+    bpy.ops.wm.open_mainfile(filepath=str(tmp_path / "old.blend"))
+    assert links() == before
+    for reopen in (lambda: None, lambda: reopen_as_old(tmp_path / "older.blend")):
+        reopen()
+        assert [(channel.paints, is_data(channel)) for channel in tree().channels] == [
+            ("Color", False), ("Roughness", True)]
 
 
 def test_bakes_stay(painted, tmp_path):

@@ -105,7 +105,7 @@ def row_of(channel, layer):
 
 def is_data(channel):
     """True for channels that hold numbers instead of colors, such as Roughness."""
-    return channel.name not in {"Color", "Emission"}
+    return channel.color_space == 'NON_COLOR'
 
 
 def mask_of(layer):

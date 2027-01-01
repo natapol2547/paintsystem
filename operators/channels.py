@@ -2,6 +2,7 @@ from bpy.props import EnumProperty, StringProperty
 from bpy.types import Operator
 
 from ..material import find, preview, setup
+from ..nodes.channel import COLOR_SPACES, TYPES
 from ..paint import undo
 from ..stack import edit
 from ..stack.active import active_channel
@@ -26,6 +27,37 @@ class PAINT_SYSTEM_OT_add_channel(Operator):
             self.report({'ERROR'}, f'The material has no free "{self.name}" input')
             return {'CANCELLED'}
         setup.add_channel(current_tree(context), self.name)
+        return {'FINISHED'}
+
+
+class PAINT_SYSTEM_OT_add_custom_channel(Operator):
+    """Add an output to the group node, to use for anything in the material"""
+    bl_idname = "paint_system.add_custom_channel"
+    bl_label = "Custom Channel"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    name: StringProperty(name="Name", default="Custom")
+    type: EnumProperty(name="Type", items=TYPES)
+    color_space: EnumProperty(name="Color Space", items=COLOR_SPACES)
+
+    @classmethod
+    def poll(cls, context):
+        return current_tree(context) is not None
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self)
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.prop(self, "name")
+        layout.prop(self, "type")
+        if self.type == 'COLOR':
+            layout.prop(self, "color_space")
+
+    def execute(self, context):
+        color_space = self.color_space if self.type == 'COLOR' else 'NON_COLOR'
+        setup.add_custom_channel(current_tree(context), self.name, self.type, color_space)
         return {'FINISHED'}
 
 
@@ -111,6 +143,7 @@ class PAINT_SYSTEM_OT_preview_channel(Operator):
 
 classes = (
     PAINT_SYSTEM_OT_add_channel,
+    PAINT_SYSTEM_OT_add_custom_channel,
     PAINT_SYSTEM_OT_remove_channel,
     PAINT_SYSTEM_OT_move_channel,
     PAINT_SYSTEM_OT_toggle_channel_alpha,

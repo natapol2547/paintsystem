@@ -12,20 +12,20 @@ from . import find
 
 def _sockets(material):
     """The color and alpha sockets of the Color channel, or those of the shader before there are layers."""
-    color = find.base(material).socket
-    name = alpha_socket("Color") if find.group_node(material) is not None else "Alpha"
-    return color, color.node.inputs.get(name)
+    channel = find.color_channel(material)
+    color = find.base(material, channel).socket
+    return color, color.node.inputs.get(alpha_socket(channel.name) if channel is not None else "Alpha")
 
 
 def _get(material):
-    if find.base(material) is None:
+    if find.base(material, find.color_channel(material)) is None:
         return 0.0, 0.0, 0.0, 1.0
     color, alpha = _sockets(material)
     return *color.default_value[:3], alpha.default_value if alpha is not None else 1.0
 
 
 def _set(material, value):
-    if find.base(material) is None:
+    if find.base(material, find.color_channel(material)) is None:
         return
     color, alpha = _sockets(material)
     color.default_value = value

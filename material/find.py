@@ -83,15 +83,24 @@ def _surfaces(node_tree):
     return found
 
 
-def base(material, channel_name="Color"):
-    """What the material shows under the layers of a channel, or None if there is nothing to paint on."""
+def color_channel(material):
+    """The channel for the color of the shader, or None."""
+    tree = paint_system_tree(material)
+    channels = tree.channels if tree is not None else ()
+    return next((channel for channel in channels if channel.paints == "Color"), None)
+
+
+def base(material, channel=None):
+    """What the material shows under the layers of a channel, or None if there is nothing to paint on.
+
+    Without layers, that is the color of the shader.
+    """
     node = group_node(material)
     if node is not None:
-        socket = node.inputs.get(channel_name)
+        socket = node.inputs.get(channel.name) if channel is not None else None
     else:
         shader = surface(material)
-        name = SURFACE_INPUTS[shader.bl_idname].get(channel_name) if shader is not None else None
-        socket = shader.inputs[name] if name is not None else None
+        socket = shader.inputs[SURFACE_INPUTS[shader.bl_idname]["Color"]] if shader is not None else None
     if socket is None:
         return None
     return Source(socket.links[0].from_node if socket.is_linked else None, socket)
@@ -115,34 +124,34 @@ def normal_nodes(shader):
     return found, socket
 
 
-def normal_node(material, channel_name):
+def normal_node(material, channel):
     """The Bump or Normal Map node that a channel paints, or None."""
     group = group_node(material)
-    if channel_name not in NORMAL_NODES or group is None or channel_name not in group.outputs:
+    if channel.paints not in NORMAL_NODES or group is None or channel.name not in group.outputs:
         return None
-    idname, _input = NORMAL_NODES[channel_name]
-    links = group.outputs[channel_name].links
+    idname, _input = NORMAL_NODES[channel.paints]
+    links = group.outputs[channel.name].links
     return next((link.to_node for link in links if link.to_node.bl_idname == idname), None)
 
 
-def strength_inputs(material, channel_name):
+def strength_inputs(material, channel):
     """The inputs in the material that set how strong a channel shows."""
-    node = normal_node(material, channel_name)
+    node = normal_node(material, channel)
     if node is not None:
         return [node.inputs[name] for name in ("Strength", "Distance") if name in node.inputs]
     shader = surface(material)
-    if channel_name == "Emission" and shader is not None and "Emission Strength" in shader.inputs:
+    if channel.paints == "Emission" and shader is not None and "Emission Strength" in shader.inputs:
         return [shader.inputs["Emission Strength"]]
     return []
 
 
 def available_channels(material):
-    """Names of the channels that can still be added."""
+    """The standard channels that can still be added."""
     shader = surface(material)
     tree = paint_system_tree(material)
     if shader is None or tree is None:
         return []
-    taken = set(group_node(material).outputs.keys())
+    taken = {channel.paints for channel in tree.channels}
     normals, first = normal_nodes(shader)
     if first.is_linked and not any(node.bl_idname == "ShaderNodeNormalMap" for node in normals):
         taken.add("Normal")  # something else makes the normal, and that has no color to paint on

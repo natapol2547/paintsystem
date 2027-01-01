@@ -1,21 +1,33 @@
-"""Opens trees from before all channels shared one Group Output, when each had a Channel Output node of its own."""
+"""Opens trees from older builds, where each channel had an output node, and its name told what it paints."""
 import bpy
 from bpy.app.handlers import persistent
 
 from ..nodes import changes
-from ..nodes.channel import new_channel
+from ..nodes.channel import STANDARD, new_channel
 from ..nodes.common import RESULT
 from ..nodes.old_channel_output import PaintSystemChannelOutputNode
 from ..nodes.tree import OUTPUT_IDNAME, is_paint_system_tree
 
 
 def convert(tree):
-    """Move the channels of old nodes to the list.
-
-    Their identifiers are the names of those nodes, so the links in the materials and the baked images stay.
-    """
-    if tree.channels or tree.library is not None:
+    """Bring a tree up to date. The links in the materials and the baked images stay."""
+    if tree.library is not None:
         return
+    if not tree.channels:
+        _convert_outputs(tree)
+    for channel in tree.channels:
+        if not channel.is_property_set("paints"):
+            for name, value in _settings(channel.name).items():
+                setattr(channel, name, value)
+
+
+def _settings(name):
+    """What the name of an old channel stands for. Its sockets stay colors, whatever it paints."""
+    return {"paints": name, "color_space": STANDARD[name].color_space} if name in STANDARD else {"paints": ""}
+
+
+def _convert_outputs(tree):
+    """Move the channels to the list. Their identifiers are the names of the nodes, which the sockets go by."""
     old = [node for node in tree.nodes if node.bl_idname == PaintSystemChannelOutputNode.bl_idname]
     if not old:
         return
@@ -23,7 +35,7 @@ def convert(tree):
         output = tree.nodes.new(OUTPUT_IDNAME)
         output.location = max(node.location.x for node in old), old[0].location.y
         for node in old:
-            channel = new_channel(tree, node.channel_name, identifier=node.name)
+            channel = new_channel(tree, node.channel_name, identifier=node.name, **_settings(node.channel_name))
             channel.use_alpha = node.use_alpha
             channel.use_bake = node.use_bake
             channel.bake.image = node.bake_image

@@ -16,6 +16,7 @@ from ..paint.canvas import canvas_of
 from ..stack.active import active_channel, active_layer
 from ..stack.read import (
     is_adjustment, is_base, is_filter, is_folder, is_linked, mask_of, rows, source_of, visible_rows)
+from .channels import channel_icon
 from .icons import icon
 from .layer_settings import draw_blending
 from .main import SidebarPanel, is_wide, width_in_units
@@ -70,7 +71,7 @@ class PAINT_SYSTEM_UL_layers(UIList):
             indent.ui_units_x = INDENT * row.depth
             indent.label(text="")
         if is_base(layer):
-            _draw_base_row(name, context.object.active_material, active_channel(tree).name)
+            _draw_base_row(name, context.object.active_material, active_channel(tree))
         else:
             if layer.clip:
                 clip = name.row()
@@ -178,27 +179,33 @@ def _swatch_cell(row):
     return cell
 
 
-def _draw_base_row(row, material, channel_name="Color"):
-    source = find.base(material, channel_name)
+def _draw_base_row(row, material, channel=None):
+    source = find.base(material, channel)
     if source is None:
         row.label(text="Base")
         return
     node = source.node
-    if node is None:
-        _draw_base_color(_swatch_cell(row), material, channel_name, text="")
+    if node is None and source.socket.type == 'RGBA':
+        _draw_base_color(_swatch_cell(row), material, channel, text="")
+    elif node is None:
+        row.label(**channel_icon(channel))
     elif getattr(node, "image", None) is not None:
         row.label(**_image_icon(row, node.image))
     else:
         row.label(icon='NODE')
     row.separator()
     row.label(text="Base" if node is None else f"Base ({_source_name(node)})")
+    if node is None and source.socket.type == 'VALUE':
+        value = row.row()
+        value.ui_units_x = 2.5
+        value.prop(source.socket, "default_value", text="", emboss=False)
 
 
-def _draw_base_color(layout, material, channel_name, text):
-    if channel_name == "Color":
+def _draw_base_color(layout, material, channel, text):
+    if channel is None or channel.paints == "Color":
         layout.prop(material, "paint_system_base_color", text=text)
     else:
-        layout.prop(find.base(material, channel_name).socket, "default_value", text=text)
+        layout.prop(find.base(material, channel).socket, "default_value", text=text)
 
 
 def _source_name(node):
@@ -334,7 +341,7 @@ def _draw_settings(layout, context, tree, layer):
     if body is None:
         return
     if is_base(layer):
-        _draw_base_settings(body, context.object.active_material, active_channel(tree).name)
+        _draw_base_settings(body, context.object.active_material, active_channel(tree))
         return
     settings = body.column()
     settings.enabled = not layer.lock
@@ -403,14 +410,14 @@ def _draw_mask(layout, context, tree, layer):
         row.operator("paint_system.remove_mask", text="Remove", icon='X')
 
 
-def _draw_base_settings(layout, material, channel_name):
+def _draw_base_settings(layout, material, channel):
     """The color under the layers, still editable where it is a simple one."""
-    source = find.base(material, channel_name)
+    source = find.base(material, channel)
     column = layout.box().column()
     if source is None:
         column.label(text="Not connected to the material", icon='ERROR')
     elif source.node is None:
-        _draw_base_color(column, material, channel_name, text="Color")
+        _draw_base_color(column, material, channel, text="Color" if source.socket.type == 'RGBA' else "Value")
     elif source.node.bl_idname == "ShaderNodeTexImage":
         column.template_ID(source.node, "image", new="image.new", open="image.open")
     elif source.node.bl_idname == "ShaderNodeRGB":
