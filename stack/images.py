@@ -59,6 +59,8 @@ def rewrite(image, pixels, size=None):
     if size is not None:
         changed.scale(*size)
     changed.pack()
+    if changed.preview is not None:
+        changed.preview.reload()  # the copy has the old thumbnail
     image.user_remap(changed)
     return changed
 
