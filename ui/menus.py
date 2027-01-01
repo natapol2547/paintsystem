@@ -1,18 +1,11 @@
 """Menus, and the panels that open from a panel header."""
 from bpy.types import Menu, Panel
 
-from ..material import find
 from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..operators.common import current_channel, current_layer, current_tree, mesh_object
 from ..stack import clipboard
-from ..stack.active import active_channel
-from ..stack.read import channel_outputs, is_adjustment, is_folder, is_linked, source_of
+from ..stack.read import is_adjustment, is_folder, is_linked, source_of
 from .icons import icon
-
-
-def channel_icon(name):
-    kinds = {"Color": "color_socket", "Emission": "color_socket", "Normal": "vector_socket"}
-    return icon(kinds.get(name, "float_socket"))
 
 
 class PAINT_SYSTEM_MT_add_layer(Menu):
@@ -135,23 +128,6 @@ class PAINT_SYSTEM_PT_material(HeaderPopover, Panel):
             layout.operator("paint_system.remove", **icon("trash"))
 
 
-class PAINT_SYSTEM_PT_channel(HeaderPopover, Panel):
-    """Choose, add or remove what the layers paint"""
-    bl_label = "Channel"
-
-    def draw(self, context):
-        layout = self.layout
-        tree = current_tree(context)
-        channels = layout.column(align=True)
-        for channel in channel_outputs(tree):
-            channels.operator(
-                "paint_system.select_channel", text=channel.channel_name, depress=channel == active_channel(tree),
-                **channel_icon(channel.channel_name)).name = channel.name
-        row = layout.row(align=True)
-        row.menu("PAINT_SYSTEM_MT_add_channel", text="Add", icon='ADD')
-        row.operator("paint_system.remove_channel", text="Remove", icon='REMOVE')
-
-
 class PAINT_SYSTEM_MT_bake(Menu):
     bl_label = "Bake and Export"
 
@@ -166,17 +142,6 @@ class PAINT_SYSTEM_MT_bake(Menu):
         layout.operator("paint_system.export_all_bakes", icon='EXPORT')
 
 
-class PAINT_SYSTEM_MT_add_channel(Menu):
-    bl_label = "Add Channel"
-
-    def draw(self, context):
-        names = find.available_channels(mesh_object(context).active_material)
-        for name in names:
-            self.layout.operator("paint_system.add_channel", text=name, **channel_icon(name)).name = name
-        if not names:
-            self.layout.label(text="Every input already has a channel")
-
-
 classes = (
     PAINT_SYSTEM_MT_add_layer,
     PAINT_SYSTEM_MT_add_gradient,
@@ -186,7 +151,5 @@ classes = (
     PAINT_SYSTEM_MT_layer,
     PAINT_SYSTEM_MT_filters,
     PAINT_SYSTEM_MT_bake,
-    PAINT_SYSTEM_MT_add_channel,
     PAINT_SYSTEM_PT_material,
-    PAINT_SYSTEM_PT_channel,
 )

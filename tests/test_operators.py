@@ -109,9 +109,9 @@ def test_channels(cube):
     assert labels() == ["Base"]
     ops.new_image_layer(size='CUSTOM', width=8, height=8)
     assert active_layer(tree()).image.colorspace_settings.is_data
-    ops.select_channel(name="Channel Output")
+    tree().active_channel_index = tree().nodes.find("Channel Output")
     assert labels() == ["Image 1", "Base"]
-    ops.select_channel(name=tree().nodes["Channel Output.001"].name)
+    tree().active_channel_index = tree().nodes.find("Channel Output.001")
     ops.remove_channel()
     assert active_channel(tree()).channel_name == "Color"
     with pytest.raises(RuntimeError):

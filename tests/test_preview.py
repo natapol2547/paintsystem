@@ -8,12 +8,17 @@ from paint_system.stack.read import channel_outputs
 ops = bpy.ops.paint_system
 
 
+def select(tree, position):
+    """Click a channel in the list."""
+    tree.active_channel_index = tree.nodes.find(channel_outputs(tree)[position].name)
+
+
 @pytest.fixture
 def painted(cube):
     """A cube with a Color and a Roughness channel. Color is the active one."""
     tree = setup.ensure_tree(cube)
     setup.add_channel(tree, "Roughness")
-    ops.select_channel(name=channel_outputs(tree)[0].name)
+    select(tree, 0)
     bpy.context.scene.view_settings.view_transform = 'AgX'
     return cube
 
@@ -49,7 +54,7 @@ def test_it_follows_the_active_channel(painted):
     tree = find.paint_system_tree(material)
     before = snapshot(material)
     ops.preview_channel()
-    ops.select_channel(name=channel_outputs(tree)[1].name)
+    select(tree, 1)
     assert shown(material) == "Roughness"
     ops.add_channel(name="Height")
     assert shown(material) == "Height"

@@ -1,7 +1,7 @@
 from bpy.types import Panel, UIList
 
 from ..bake.outdated import is_outdated
-from ..material import find, preview
+from ..material import find
 from ..nodes.common import draw_image
 from ..nodes.geometry_layer import PaintSystemGeometryLayerNode
 from ..nodes.image_layer import PaintSystemImageLayerNode
@@ -14,7 +14,6 @@ from ..stack.read import is_adjustment, is_base, is_folder, is_linked, mask_of, 
 from .icons import icon
 from .layer_settings import draw_blending
 from .main import SidebarPanel, width_in_units
-from .menus import channel_icon
 from .thumbnails import thumbnail
 
 BUTTON = 1.3
@@ -197,7 +196,7 @@ def _image_icon(layout, image, empty="type_image", is_painted=False):
 
 class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
     bl_label = "Layers"
-    bl_order = 1
+    bl_order = 2
 
     @classmethod
     def poll(cls, context):
@@ -205,20 +204,6 @@ class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
 
     def draw_header(self, context):
         self.layout.label(**icon("layers"))
-
-    def draw_header_preset(self, context):
-        tree = current_tree(context)
-        if tree is None:
-            return
-        channel = active_channel(tree)
-        if channel is None:
-            self.layout.popover("PAINT_SYSTEM_PT_channel", text="No Channel")
-        else:
-            self.layout.popover(
-                "PAINT_SYSTEM_PT_channel", text=channel.channel_name, **channel_icon(channel.channel_name))
-            self.layout.operator(
-                "paint_system.preview_channel", text="", depress=preview.is_on(context.object.active_material),
-                **icon("channel"))
 
     def draw(self, context):
         layout = self.layout
@@ -251,7 +236,6 @@ class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
         _draw_side_buttons(row.column(align=True))
         if layer is not None:
             _draw_settings(layout, context, tree, layer)
-        _draw_strength(layout, context.object.active_material, channel.channel_name)
 
 
 def _draw_start(layout, context):
@@ -352,20 +336,6 @@ def _draw_settings(layout, context, tree, layer):
     elif not is_folder(source):
         source.draw_content(context, settings.box())
     _draw_mask(settings, context, tree, layer)
-
-
-def _draw_strength(layout, material, channel_name):
-    inputs = find.strength_inputs(material, channel_name)
-    if not inputs:
-        return
-    header, body = layout.panel("paint_system_strength")
-    header.label(text=f"{channel_name} Settings", **channel_icon(channel_name))
-    if body is not None:
-        column = body.box().column()
-        for socket in inputs:
-            row = column.row()
-            row.enabled = not socket.is_linked
-            row.prop(socket, "default_value", text=socket.name)
 
 
 def _draw_mask(layout, context, tree, layer):

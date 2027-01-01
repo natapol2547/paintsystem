@@ -3,7 +3,7 @@ from bpy.types import Operator
 
 from ..material import find, preview, setup
 from ..paint import undo
-from ..stack.active import active_channel, select_channel
+from ..stack.active import active_channel
 from ..stack.read import channel_outputs
 from .common import current_channel, current_tree, mesh_object
 
@@ -51,28 +51,6 @@ class PAINT_SYSTEM_OT_remove_channel(Operator):
         return {'FINISHED'}
 
 
-class PAINT_SYSTEM_OT_select_channel(Operator):
-    """Show the layers of this channel"""
-    bl_idname = "paint_system.select_channel"
-    bl_label = "Select Channel"
-    bl_options = {'REGISTER', 'UNDO'}
-
-    name: StringProperty(name="Channel", description="Name of its Channel Output node")
-
-    @classmethod
-    def poll(cls, context):
-        return current_tree(context) is not None
-
-    def execute(self, context):
-        tree = current_tree(context)
-        channel = tree.nodes.get(self.name)
-        if channel is None:
-            return {'CANCELLED'}
-        select_channel(tree, channel)
-        preview.follow(tree)
-        return {'FINISHED'}
-
-
 class PAINT_SYSTEM_OT_toggle_channel_alpha(Operator):
     """Give the group node an output for where this channel has paint. For Color, it makes the material see-through"""
     bl_idname = "paint_system.toggle_channel_alpha"
@@ -116,7 +94,6 @@ class PAINT_SYSTEM_OT_preview_channel(Operator):
 classes = (
     PAINT_SYSTEM_OT_add_channel,
     PAINT_SYSTEM_OT_remove_channel,
-    PAINT_SYSTEM_OT_select_channel,
     PAINT_SYSTEM_OT_toggle_channel_alpha,
     PAINT_SYSTEM_OT_preview_channel,
 )

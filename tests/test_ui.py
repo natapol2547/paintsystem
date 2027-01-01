@@ -27,6 +27,10 @@ def layers(**options):
     return draw(bpy.types.PAINT_SYSTEM_PT_layers, **options)
 
 
+def channels(**options):
+    return draw(bpy.types.PAINT_SYSTEM_PT_channels, **options)
+
+
 def use_as_base(material, idname):
     node = material.node_tree.nodes.new(idname)
     material.node_tree.links.new(node.outputs[0], find.surface(material).inputs["Base Color"])
@@ -121,13 +125,18 @@ def test_base_color_of_other_channels(cube):
     assert "default_value | Base | mute" in layers()
 
 
-def test_strength_of_a_channel(cube):
+def test_channel_settings(cube):
+    assert not bpy.types.PAINT_SYSTEM_PT_channels.poll(bpy.context)
     setup.ensure_tree(cube)
+    list_and_alpha = ["Color", "Preview Channel", "Color", "Remove Channel", "Channel Settings", "Alpha Output"]
+    assert channels() == list_and_alpha
     ops.add_channel(name="Roughness")
-    assert "Roughness Settings" not in layers()
-    for name in ("Height", "Normal", "Emission"):
+    assert channels()[-1] == "Alpha Output"
+    for name, settings in (
+            ("Height", ["default_value", "default_value"]), ("Normal", ["space", "uv_map", "default_value"]),
+            ("Emission", ["default_value"])):
         ops.add_channel(name=name)
-        assert f"{name} Settings" in layers()
+        assert channels()[channels().index("Alpha Output") + 1:] == settings
 
 
 def test_warning_before_painting_on_the_original_image(cube):
@@ -158,9 +167,8 @@ def test_node_editor_follows_the_object(cube):
 def test_channels_and_menus(cube):
     ops.new_image_layer(size='CUSTOM', width=8, height=8)
     ops.add_channel(name="Roughness")
-    assert "Roughness" in layers()
-    channels = draw(bpy.types.PAINT_SYSTEM_PT_channel)
-    assert "Color" in channels and "Roughness" in channels
+    assert {"Color", "Roughness"} <= set(channels())
+    assert {"Color", "Roughness"} <= set(draw(bpy.types.PAINT_SYSTEM_PT_channel))
     for name in ("add_layer", "add_gradient", "add_texture", "add_adjustment", "add_geometry", "layer", "add_channel"):
         assert draw(getattr(bpy.types, f"PAINT_SYSTEM_MT_{name}"))
 
@@ -242,8 +250,7 @@ def test_tree_without_a_channel(cube):
     ops.new_solid_color_layer()
     tree().nodes.remove(active_channel(tree()))
     changes.flush()
-    assert "No Channel" in layers()
-    assert "Add" in draw(bpy.types.PAINT_SYSTEM_PT_channel)
+    assert "No Channel" in channels()
     main()
     assert "Add a channel to paint on" in layers()
     ops.add_channel(name="Color")
