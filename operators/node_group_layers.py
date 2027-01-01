@@ -12,7 +12,7 @@ from .layers import next_name
 
 
 class PAINT_SYSTEM_OT_new_gradient_layer(AddsLayer, Operator):
-    """Add a gradient that you place with an arrow or a sphere in the scene"""
+    """Add a gradient along an arrow, from the center of a sphere or away from the camera"""
     bl_idname = "paint_system.new_gradient_layer"
     bl_label = "Gradient"
 
@@ -24,9 +24,10 @@ class PAINT_SYSTEM_OT_new_gradient_layer(AddsLayer, Operator):
             return {'CANCELLED'}
         obj = mesh_object(context)
         name = next_name(tree, "Gradient")
-        edit.add_layer(
-            tree, PaintSystemNodeGroupLayerNode.bl_idname, name, node_group=presets.gradient(self.gradient),
-            coordinates='Object', object=guides.new(f"{obj.name} {name}", obj, self.gradient))
+        settings = {"node_group": presets.gradient(self.gradient)}
+        if self.gradient != 'DISTANCE':
+            settings.update(coordinates='Object', object=guides.new(f"{obj.name} {name}", obj, self.gradient))
+        edit.add_layer(tree, PaintSystemNodeGroupLayerNode.bl_idname, name, **settings)
         return {'FINISHED'}
 
 

@@ -4,7 +4,7 @@ import time
 import bpy
 import pytest
 
-from paint_system.compiler import compile_tree
+from paint_system.compiler import compile_tree, presets
 from paint_system.compiler.apply import KEY, apply
 from paint_system.compiler.build import build_plan
 from paint_system.nodes import changes
@@ -124,6 +124,14 @@ def test_muted_layer_is_hidden(tree, render):
     _bottom, top = stack(tree, solid(RED), solid(GREEN))
     top.mute = True
     assert render() == RED[:3]
+
+
+def test_distance_gradient_starts_at_the_camera(tree, render):
+    group = presets.gradient('DISTANCE')
+    stack(tree, ("PaintSystemNodeGroupLayerNode", {"node_group": group}))
+    assert render() == (0.214, 0.214, 0.214)  # the corner of the image is 2.14 m away, and the gradient ends at 10 m
+    group.nodes["Value.001"].outputs[0].default_value = 4.0
+    assert render() == (0.535, 0.535, 0.535)
 
 
 def test_base_shows_the_group_input(tree, render):

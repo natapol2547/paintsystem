@@ -1,6 +1,7 @@
 """The node groups that new gradient, texture and adjustment layers start with.
 
-Each layer gets its own group, so the artist can change it. The panel shows the nodes that are not collapsed.
+Each layer gets its own group, so the artist can change it. The panel shows the nodes that are not collapsed,
+with a Value node as a number that has the label of the node.
 """
 import bpy
 
@@ -13,6 +14,7 @@ COLUMN = 260.0
 GRADIENTS = [
     ('LINEAR', "Linear", "A gradient along an arrow that you can move, turn and scale"),
     ('RADIAL', "Radial", "A gradient from the center of a sphere that you can move, turn and scale"),
+    ('DISTANCE', "Distance", "A gradient that gets further away from the camera"),
 ]
 # For each texture, its shader node and the output to color with a ramp, or None if the node has its own colors.
 _TEXTURE_NODES = {
@@ -42,6 +44,12 @@ ADJUSTMENTS = [
 
 
 def gradient(kind):
+    if kind == 'DISTANCE':
+        plan = _GroupPlan()
+        position = plan.helper("ShaderNodeMapRange", "Result", {
+            "Value": plan.helper("ShaderNodeCameraData", "View Distance", {}),
+            "From Min": plan.setting("Start", 0.0), "From Max": plan.setting("End", 10.0)})
+        return plan.group("Distance", plan.ramp(position))
     plan = _GroupPlan(VECTOR)
     if kind == 'LINEAR':
         position = plan.helper("ShaderNodeSeparateXYZ", "Z", {"Vector": plan.given(VECTOR)})
@@ -71,10 +79,12 @@ def adjustment(kind):
 class _GroupPlan(Plan):
     """A plan whose nodes are lined up from left to right."""
 
-    def __init__(self, given):
+    def __init__(self, given=None):
         super().__init__()
-        self._add_group_socket(given, 'INPUT', "NodeSocketColor" if given == COLOR else "NodeSocketVector")
-        self.add_node(GROUP_INPUT, "NodeGroupInput")
+        self._settings = {}
+        if given is not None:
+            self._add_group_socket(given, 'INPUT', "NodeSocketColor" if given == COLOR else "NodeSocketVector")
+            self.add_node(GROUP_INPUT, "NodeGroupInput")
 
     def _add_group_socket(self, name, in_out, type):
         self.add_socket(f"{in_out}/{name}", name, in_out, type)
@@ -82,12 +92,19 @@ class _GroupPlan(Plan):
     def given(self, name):
         return Output(GROUP_INPUT, f"INPUT/{name}")
 
-    def add(self, idname, inputs, properties=None):
-        return self.add_node(idname, idname, properties=properties, inputs=inputs, location=self._place())
+    def add(self, idname, inputs, properties=None, label=""):
+        return self.add_node(
+            f"{idname}/{label}", idname, label, properties=properties, inputs=inputs, location=self._place())
 
     def helper(self, idname, output, inputs, properties=None):
         """Add a collapsed node, which the panel does not show."""
         return Output(self.add(idname, inputs, {"hide": True, **(properties or {})}), output)
+
+    def setting(self, name, value):
+        """Add a number that the panel shows with its name."""
+        node = self.add("ShaderNodeValue", {}, label=name)
+        self._settings[node] = value
+        return Output(node, "Value")
 
     def ramp(self, factor):
         node = self.add("ShaderNodeValToRGB", {"Fac": factor})
@@ -102,7 +119,9 @@ class _GroupPlan(Plan):
             outputs[f"OUTPUT/{ALPHA}"] = result.alpha
         self.add_node(GROUP_OUTPUT, "NodeGroupOutput", inputs=outputs, location=self._place())
         group = bpy.data.node_groups.new(name, "ShaderNodeTree")
-        apply(self, group)
+        nodes = apply(self, group)
+        for key, value in self._settings.items():
+            nodes[key].outputs[0].default_value = value
         return group
 
     def _place(self):

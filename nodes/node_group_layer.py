@@ -58,7 +58,10 @@ class PaintSystemNodeGroupLayerNode(LayerNode, Node):
                 row.prop(self, "object", text="")
                 row.operator("paint_system.select_guide", text="", icon='RESTRICT_SELECT_OFF')
         for node in shown_nodes(self.node_group):
-            layout.column().template_node_inputs(node)
+            if node.type == 'VALUE':
+                layout.prop(node.outputs[0], "default_value", text=node.label or node.name)
+            else:
+                layout.column().template_node_inputs(node)
 
     def add_shader_nodes(self, plan, key, location):
         color = COLOR if self._has_socket(COLOR, 'OUTPUT') else next(iter(self._sockets('OUTPUT')), None)

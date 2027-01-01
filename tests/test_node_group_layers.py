@@ -220,3 +220,12 @@ def test_merging_a_gradient_with_a_texture(plane):
     assert [obj for obj in bpy.data.objects if obj.type == 'EMPTY'] == []
     for x, y in ((0.35, 0.35), (0.55, 0.75), (0.85, 0.15)):
         assert after(x, y) == pytest.approx(before(x, y), abs=0.05)
+
+
+def test_distance_gradient(cube):
+    ops.new_gradient_layer(gradient='DISTANCE')
+    layer = active_layer(tree())
+    assert guides() == []
+    start, end, ramp = shown_nodes(layer.node_group)
+    assert [(node.label, node.outputs[0].default_value) for node in (start, end)] == [("Start", 0.0), ("End", 10.0)]
+    assert ramp.type == 'VALTORGB'

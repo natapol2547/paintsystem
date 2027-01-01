@@ -147,7 +147,7 @@ def _node_group_icon(layer):
     nodes = layer.node_group.nodes if layer.node_group is not None else ()
     if any(node.bl_idname.startswith("ShaderNodeTex") for node in nodes):
         return "type_texture"
-    return "type_gradient" if layer.coordinates == 'Object' else "type_node_group"
+    return "type_gradient" if any(node.type == 'VALTORGB' for node in nodes) else "type_node_group"
 
 
 def _swatch_cell(row):
