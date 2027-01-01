@@ -275,6 +275,14 @@ def test_nodes_show_what_the_sidebar_shows(cube):
     ops.new_gradient_layer()
     shown = draw_node(active_layer(painting))
     assert shown[:4] == blending and {"node_group", "coordinates", "object"} <= set(shown)
+    ops.new_random_color_layer()
+    assert draw_node(active_layer(painting)) == [*blending, "color", "hue", "saturation", "value", "seed"]
+    ops.new_attribute_layer()
+    layer = active_layer(painting)
+    assert draw_node(layer) == [*blending, "source", "attribute"]
+    layer.source = 'OBJECT'
+    assert draw_node(layer) == [*blending, "source", "attribute"]
+    assert layers()
     ops.new_folder()
     assert draw_node(active_layer(painting)) == blending
     bpy.context.view_layer.objects.active = None

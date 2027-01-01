@@ -25,6 +25,37 @@ def color(x=0.5, y=0.5):
     return [value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4 for value in shown]
 
 
+def test_random_color_differs_for_each_object(plane):
+    ops.new_random_color_layer()
+    layer = active_layer(tree())
+    first = color()
+    assert color() == first
+    layer.seed = 1
+    assert color() != pytest.approx(first, abs=0.01)
+    layer.seed = 0
+
+    name = plane.name
+    plane.name = "Other"
+    assert color() != pytest.approx(first, abs=0.01)
+    plane.name = name
+    layer.hue = layer.saturation = layer.value = 0.0
+    assert color() == pytest.approx([0.5, 0.25, 0.25], abs=0.01)
+
+
+def test_attribute(plane):
+    colors = plane.data.color_attributes.new("Painted", 'FLOAT_COLOR', 'POINT')
+    for point in colors.data:
+        point.color = (0.5, 0.0, 0.25, 1.0)
+    plane["tint"] = (0.0, 0.5, 0.0)
+    ops.new_attribute_layer()
+    layer = active_layer(tree())
+    assert layer.attribute == "Painted"
+    assert color() == pytest.approx([0.5, 0.0, 0.25], abs=0.01)
+    layer.source = 'OBJECT'
+    layer.attribute = "tint"
+    assert color() == pytest.approx([0.0, 0.5, 0.0], abs=0.01)
+
+
 @pytest.mark.parametrize("adjustment, settings, expected", [
     ('HUE_SATURATION', {"saturation": 0.0}, [0.5, 0.5, 0.5]),
     ('BRIGHTNESS_CONTRAST', {"brightness": 0.25}, [0.75, 0.25, 0.25]),

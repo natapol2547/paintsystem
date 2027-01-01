@@ -8,10 +8,12 @@ from bpy_extras.io_utils import ImportHelper
 from ..compiler import presets
 from ..material.uv import ensure_uv_map
 from ..nodes.adjustment_layer import ADJUSTMENTS, PaintSystemAdjustmentLayerNode
+from ..nodes.attribute_layer import PaintSystemAttributeLayerNode
 from ..nodes.folder import PaintSystemFolderNode
 from ..nodes.geometry_layer import KINDS, PaintSystemGeometryLayerNode
 from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..nodes.node_group_layer import PaintSystemNodeGroupLayerNode
+from ..nodes.random_color_layer import PaintSystemRandomColorLayerNode
 from ..nodes.solid_color_layer import PaintSystemSolidColorLayerNode
 from ..stack import edit, images
 from ..stack.read import is_data, is_folder, is_linked, rows
@@ -113,6 +115,35 @@ class PAINT_SYSTEM_OT_new_solid_color_layer(AddsLayer, Operator):
         if tree is None:
             return {'CANCELLED'}
         edit.add_layer(tree, PaintSystemSolidColorLayerNode.bl_idname, next_name(tree, "Solid Color"))
+        return {'FINISHED'}
+
+
+class PAINT_SYSTEM_OT_new_random_color_layer(AddsLayer, Operator):
+    """Add a layer with another color on each object that uses the material"""
+    bl_idname = "paint_system.new_random_color_layer"
+    bl_label = "Random Color"
+
+    def execute(self, context):
+        tree = self.tree(context)
+        if tree is None:
+            return {'CANCELLED'}
+        edit.add_layer(tree, PaintSystemRandomColorLayerNode.bl_idname, next_name(tree, "Random Color"))
+        return {'FINISHED'}
+
+
+class PAINT_SYSTEM_OT_new_attribute_layer(AddsLayer, Operator):
+    """Add a layer with colors stored on the mesh, such as painted vertex colors"""
+    bl_idname = "paint_system.new_attribute_layer"
+    bl_label = "Attribute"
+
+    def execute(self, context):
+        tree = self.tree(context)
+        if tree is None:
+            return {'CANCELLED'}
+        colors = mesh_object(context).data.color_attributes.active_color
+        edit.add_layer(
+            tree, PaintSystemAttributeLayerNode.bl_idname, next_name(tree, "Attribute"),
+            attribute=colors.name if colors is not None else "")
         return {'FINISHED'}
 
 
@@ -248,6 +279,8 @@ classes = (
     PAINT_SYSTEM_OT_new_image_layer,
     PAINT_SYSTEM_OT_open_image_layer,
     PAINT_SYSTEM_OT_new_solid_color_layer,
+    PAINT_SYSTEM_OT_new_random_color_layer,
+    PAINT_SYSTEM_OT_new_attribute_layer,
     PAINT_SYSTEM_OT_new_adjustment_layer,
     PAINT_SYSTEM_OT_new_geometry_layer,
     PAINT_SYSTEM_OT_new_folder,

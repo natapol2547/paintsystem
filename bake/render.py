@@ -63,7 +63,8 @@ def _render_socket(material, socket, image, target):
         try:
             _bake(scene, copies, image, target.uv_map)
         finally:
-            for copy in copies:
+            for copy, original in zip(copies, target.objects):
+                _swap_names(copy, original)
                 bpy.data.objects.remove(copy)
 
 
@@ -131,4 +132,15 @@ def _add_copy(scene, obj, materials, bake_material, empty):
         slot.link = 'OBJECT'
         slot.material = bake_material if original.material in materials else empty
     copy.select_set(True, view_layer=scene.view_layers[0])
+    _swap_names(copy, obj)
     return copy
+
+
+def _swap_names(first, second):
+    """Cycles makes the random number of an object from its name, so a copy only looks the same under that name."""
+    if second.library is not None:
+        return
+    first_name, second_name = first.name, second.name
+    second.name = ""
+    first.name = second_name
+    second.name = first_name

@@ -19,10 +19,12 @@ class PAINT_SYSTEM_MT_add_layer(Menu):
         layout.operator("paint_system.new_image_layer", text="New Image", **icon("image"))
         layout.operator("paint_system.open_image_layer", text="Open Image", **icon("import"))
         layout.operator("paint_system.new_solid_color_layer", **icon("fill"))
+        layout.operator("paint_system.new_random_color_layer", icon='SEQ_HISTOGRAM')
         layout.menu("PAINT_SYSTEM_MT_add_gradient", **icon("gradient"))
         layout.menu("PAINT_SYSTEM_MT_add_texture", **icon("texture"))
         layout.menu("PAINT_SYSTEM_MT_add_adjustment", **icon("adjustment"))
         layout.menu("PAINT_SYSTEM_MT_add_geometry", icon='MESH_DATA')
+        layout.operator("paint_system.new_attribute_layer", icon='GROUP_VCOL')
         layout.separator()
         layout.operator("paint_system.new_node_group_layer", **icon("node_group"))
         if clipboard.copied_layers():

@@ -2,10 +2,12 @@ from bpy.types import Panel, UIList
 
 from ..bake.outdated import is_outdated
 from ..material import find
+from ..nodes.attribute_layer import PaintSystemAttributeLayerNode
 from ..nodes.common import draw_image
 from ..nodes.geometry_layer import PaintSystemGeometryLayerNode
 from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..nodes.node_group_layer import PaintSystemNodeGroupLayerNode
+from ..nodes.random_color_layer import PaintSystemRandomColorLayerNode
 from ..nodes.solid_color_layer import PaintSystemSolidColorLayerNode
 from ..operators.common import current_tree, mesh_object
 from ..paint.canvas import canvas_of
@@ -28,6 +30,12 @@ CLIP = 0.9
 OPACITY = 1.3
 SHORT_NAME = 2.3
 AROUND_ROW = 8.5  # the thumbnail and the eye, and what the sidebar has beside the list
+
+TYPE_ICONS = {
+    PaintSystemAttributeLayerNode.bl_idname: 'GROUP_VCOL',
+    PaintSystemGeometryLayerNode.bl_idname: 'MESH_DATA',
+    PaintSystemRandomColorLayerNode.bl_idname: 'SEQ_HISTOGRAM',
+}
 
 
 class PAINT_SYSTEM_UL_layers(UIList):
@@ -134,8 +142,8 @@ def _draw_type_icon(row, tree, node):
         _swatch_cell(row).prop(layer, "color", text="")
     elif is_adjustment(layer):
         row.label(**icon("type_adjustment"))
-    elif layer.bl_idname == PaintSystemGeometryLayerNode.bl_idname:
-        row.label(icon='MESH_DATA')
+    elif layer.bl_idname in TYPE_ICONS:
+        row.label(icon=TYPE_ICONS[layer.bl_idname])
     elif layer.bl_idname == PaintSystemNodeGroupLayerNode.bl_idname:
         row.label(**icon(_node_group_icon(layer)))
     else:
