@@ -1,5 +1,5 @@
 """Filters, as chains of draws. Colors are linear and multiplied by alpha, so that transparent pixels add nothing."""
-from . import passes
+from . import passes, strokes
 from .glsl import COLOR, READ
 from .seams import WALK
 from .smooth import blur, half
@@ -54,6 +54,11 @@ def apply(layer, image, size, is_data, seam_map):
             made = blur(image, layer.radius * scale, seam_map)
         case 'SHARPEN':
             made = sharpen(image, layer.amount, layer.sharpen_radius * scale, is_data, seam_map)
+        case 'STROKES':
+            made = strokes.paint(
+                image, size, length=layer.stroke_size / 100.0 * (size[0] * size[1]) ** 0.5, steps=layer.stroke_steps,
+                brush=layer.brush, turn=layer.stroke_turn, lightness=layer.stroke_lightness, seed=layer.seed,
+                is_data=is_data, seam_map=seam_map)
     return fill_margins(made, seam_map)
 
 

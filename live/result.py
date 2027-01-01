@@ -17,7 +17,7 @@ from ..nodes.filter_layer import SETTINGS
 from ..nodes.plan import LayerColor, Output
 from ..stack import images
 from ..stack.read import is_data
-from . import borders, filters, flatten, passes, seams
+from . import borders, filters, flatten, passes, seams, strokes
 
 DEFAULT_SIZE = (2048, 2048)  # without an image to go by
 
@@ -133,6 +133,7 @@ def clear():
     _pictures.clear()
     _seam_maps.clear()
     borders.clear()
+    strokes.clear()
 
 
 def _plan_below(stack, color):
@@ -190,6 +191,7 @@ def _seam_map(filter):
             borders.find(mesh, _uv_map_of(mesh, name), _slots(mesh, materials), filter.size) for mesh in filter.meshes]
         islands = borders.Islands(*map(np.concatenate, zip(borders.NOTHING, *found)))
         _seam_maps[_seam_key(filter)] = filter.islands, seams.draw(islands, filter.size)
+        strokes.forget_places()
     return _seam_maps[_seam_key(filter)][1]
 
 

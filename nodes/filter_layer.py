@@ -1,4 +1,6 @@
-from bpy.props import EnumProperty, FloatProperty, PointerProperty
+from math import pi, radians
+
+from bpy.props import EnumProperty, FloatProperty, IntProperty, PointerProperty
 from bpy.types import Node
 
 from .changes import notify_owner
@@ -9,11 +11,17 @@ from .plan import LayerColor, Output, add_image, add_uv_map
 FILTERS = [
     ('BLUR', "Blur", "Soften the layers below"),
     ('SHARPEN', "Sharpen", "Make edges in the layers below stand out"),
+    ('STROKES', "Brush Strokes", "Paint the layers below again with strokes of a brush"),
 ]
 SETTINGS = {
     'BLUR': ("radius",),
     'SHARPEN': ("amount", "sharpen_radius"),
+    'STROKES': ("brush", "stroke_size", "stroke_steps", "stroke_turn", "stroke_lightness", "seed"),
 }
+BRUSHES = [
+    ('GOUACHE', "Gouache", "Short strokes, straight and curved"),
+    ('MIXED', "Mixed", "Wide strokes of gouache, oil and watercolor"),
+]
 SIZES = [
     ('LAYERS', "Like the Layers", "As large as the largest image below the filter"),
     *((str(size), str(size), f"{size} x {size} pixels") for size in (512, 1024, 2048, 4096, 8192)),
@@ -38,6 +46,20 @@ class PaintSystemFilterLayerNode(LayerNode, Node):
     sharpen_radius: FloatProperty(
         name="Radius", description="How wide the edges are, in pixels of the result", min=0.1, max=100.0,
         soft_max=20.0, default=2.0, update=notify_owner)
+    brush: EnumProperty(name="Brush", items=BRUSHES, update=notify_owner)
+    stroke_size: FloatProperty(
+        name="Stroke Size", description="Length of the largest strokes, compared to the side of the texture",
+        subtype='PERCENTAGE', min=1.0, max=100.0, soft_max=30.0, default=12.0, update=notify_owner)
+    stroke_steps: IntProperty(
+        name="Steps", description="How many times to paint, each time with strokes that are half as long. The later ones "
+        "only go where there is detail", min=1, max=5, default=4, update=notify_owner)
+    stroke_turn: FloatProperty(
+        name="Random Turn", description="How far strokes turn away from the edges that they follow", subtype='ANGLE',
+        min=0.0, max=pi, default=radians(15.0), update=notify_owner)
+    stroke_lightness: FloatProperty(
+        name="Random Lightness", description="How much lighter or darker strokes are than the layers below",
+        subtype='FACTOR', min=0.0, max=1.0, default=0.1, update=notify_owner)
+    seed: IntProperty(name="Seed", description="Spread the strokes in another way", min=0, update=notify_owner)
     size: EnumProperty(name="Size", items=SIZES, update=notify_owner)
     result: PointerProperty(type=PaintSystemBake)
 

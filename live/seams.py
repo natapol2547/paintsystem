@@ -53,7 +53,9 @@ vec2 keep_off(int id, vec2 place, float pixel) {{
 }}
 // Where a way over the surface ends. In the gaps between islands, it starts where the nearest border leads.
 // The end keeps off borders, so that a color mixed from four pixels of this size has nothing from outside in it.
-vec2 walk(vec2 place, vec2 way, float pixel) {{
+// `turned` is how directions at the start look at the end.
+vec2 walk(vec2 place, vec2 way, float pixel, out mat2 turned) {{
+  turned = mat2(1.0);
   vec2 inside = vec2(0.0);  // from the last border to a pixel that surely belongs to the island
   for (int i = 0; i < {_STEPS}; i++) {{
     int id = border_at(place + inside);
@@ -72,13 +74,18 @@ vec2 walk(vec2 place, vec2 way, float pixel) {{
       way *= 1.0 - part;
       if (!crosses) continue;
     }}
-    vec4 turn = border(id, 1);
-    vec2 from_start = place - border(id, 0).xy;
-    place = border(id, 2).xy + turn.xy * from_start.x + turn.zw * from_start.y;
-    way = turn.xy * way.x + turn.zw * way.y;
-    inside = -0.75 * normalize(turn.xy * inward(id).x + turn.zw * inward(id).y);
+    vec4 across = border(id, 1);
+    mat2 turn = mat2(across.xy, across.zw);
+    place = border(id, 2).xy + turn * (place - border(id, 0).xy);
+    way = turn * way;
+    turned = turn * turned;
+    inside = -0.75 * normalize(turn * inward(id));
   }}
   return place;
+}}
+vec2 walk(vec2 place, vec2 way, float pixel) {{
+  mat2 turned;
+  return walk(place, way, pixel, turned);
 }}
 """
 _COUNT = "void main() { result = vec4(1.0); }"

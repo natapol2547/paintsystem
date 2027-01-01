@@ -159,6 +159,32 @@ def test_blur(tree):
         edit.remove_layer(tree, layer)
 
 
+def add_picture(tree, pixels):
+    image = images.new("Picture", *pixels.shape[1::-1])
+    image.pixels.foreach_set(np.dstack((pixels, np.ones(pixels.shape[:2]))).astype(np.float32).ravel())
+    edit.add_layer(tree, IMAGE, "Picture", image=image, uv_map="UVMap")
+
+
+def made_by(tree, layer, size):
+    make(tree, size)
+    return images.read(layer.result.image)[..., :3]
+
+
+def test_brush_strokes(tree):
+    """They show the picture in every size, in a way that only depends on the settings."""
+    ramp = np.linspace(0.1, 0.9, 256)
+    picture = np.stack(np.broadcast_arrays(ramp, ramp[:, None], 0.5), axis=-1)
+    add_picture(tree, picture)
+    layer = add_filter(tree, filter='STROKES', stroke_lightness=0.0)
+    made = made_by(tree, layer, (256, 256))
+    assert 0.002 < np.abs(made - picture).mean() < 0.02
+    small = made_by(tree, layer, (128, 128))
+    assert np.abs(small - made.reshape(128, 2, 128, 2, 3).mean(axis=(1, 3))).mean() < 0.01
+    assert (made_by(tree, layer, (256, 256)) == made).all()
+    layer.seed = 1
+    assert np.abs(made_by(tree, layer, (256, 256)) - made).mean() > 0.002
+
+
 def to_linear(color):
     return np.where(color < 0.04045, color / 12.92, ((color + 0.055) / 1.055) ** 2.4)
 

@@ -88,3 +88,36 @@ def test_an_island_on_top_of_a_larger_one():
     made = filtered(add_paint(obj, ramp), filter='BLUR', radius=6.0)
     inner = slice(SIZE // 5, -SIZE // 5)
     assert np.abs(made - ramp)[inner, inner].max() * 255.0 < 3.0
+
+
+PAINTERLY = [
+    {"filter": 'STROKES', "stroke_size": 30.0, "stroke_lightness": 0.5},
+    {"filter": 'STROKES', "stroke_size": 15.0, "brush": 'MIXED'},
+]
+
+
+@pytest.mark.parametrize("gap", [0.0, 0.02])
+@pytest.mark.parametrize("settings", PAINTERLY)
+def test_dabs_of_paint_cross_seams(gap, settings):
+    """The color changes no more at a seam than beside it."""
+    cube = add_cube(cube_places(gap))
+    made = filtered(add_paint(cube, stripes(cube)), **settings)
+
+    def change(here, there):
+        return np.abs(colors_at(made, here) - colors_at(made, there)).max(axis=-1).mean()
+
+    at_seams = change(*both_sides(cube, SIZE, 1.0))
+    beside = change(both_sides(cube, SIZE, 5.0)[0], both_sides(cube, SIZE, 7.0)[0])
+    assert at_seams < 1.2 * beside
+
+
+@pytest.mark.parametrize("settings", PAINTERLY)
+def test_dabs_of_paint_stay_on_their_island(settings):
+    """Two islands touch on the texture, but not on the mesh."""
+    points = [(x, y, 0) for x in range(4) for y in range(2)]
+    obj = add_mesh(points, [(0, 2, 3, 1), (4, 6, 7, 5)], [square(0.3, 0.5, 0.4), square(0.7, 0.5, 0.4)])
+    is_left = np.arange(SIZE) < SIZE // 2
+    made = filtered(add_paint(obj, np.where(is_left[:, None], (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))), **settings)
+    is_shown = positions(obj, SIZE)[1]
+    wrong = np.where(is_left, made[..., 2], made[..., 0])[is_shown]
+    assert (wrong > 0.05).mean() < 0.001

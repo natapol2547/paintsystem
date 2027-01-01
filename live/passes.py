@@ -1,11 +1,20 @@
 """Draws into textures on the graphics card: one shader for every pixel of a picture."""
+from typing import NamedTuple
+
 import bpy
 import gpu
 import numpy as np
 from gpu.types import (
     GPUBatch, GPUFrameBuffer, GPUShaderCreateInfo, GPUStageInterfaceInfo, GPUTexture, GPUVertBuf, GPUVertFormat)
 
-VERTEX = "void main() { gl_Position = vec4(place, 0.0, 1.0); number = value; }"
+
+class Corners(NamedTuple):
+    """A shader that puts the corners of shapes in their place, and what it hands on for every pixel in them."""
+    source: str
+    hands_on: tuple = ()
+
+
+_AS_THEY_ARE = Corners("void main() { gl_Position = vec4(place, 0.0, 1.0); number = value; }", (('FLOAT', "number"),))
 # Blender 5.3 on OpenGL writes the slot of every texture to the uniform at location 0. Without this one, that can be a
 # sampler, which then reads another texture.
 _OVERWRITTEN = """
@@ -28,9 +37,9 @@ def size(image):
     return image.width, image.height
 
 
-def triangles(places):
+def triangles(places, numbers=None):
     """Triangles to draw. Places go from 0 to 1."""
-    return _batch('TRIS', places, np.zeros(len(places)))
+    return _batch('TRIS', places, np.zeros(len(places)) if numbers is None else numbers)
 
 
 def lines(places, numbers):
@@ -38,15 +47,20 @@ def lines(places, numbers):
     return _batch('LINES', places, numbers)
 
 
-def draw(source, size, textures, *, shapes=None, blend='NONE', format='RGBA16F', **constants):
-    """Run a fragment shader, which writes to `result`, for every pixel of a new texture, or only those of shapes."""
-    target = GPUTexture(size, format=format)
-    program = _shader(source, tuple(textures), tuple((_type(value), name) for name, value in constants.items()))
+def draw(source, size, textures, *, shapes=None, corners=_AS_THEY_ARE, onto=None, blend='NONE', format='RGBA16F',
+         **constants):
+    """Run a fragment shader, which writes to `result`, for every pixel of a texture, or only those of shapes.
+
+    The texture is a new one, or `onto`.
+    """
+    target = onto or GPUTexture(size, format=format)
+    program = _shader(
+        source, corners, tuple(textures), tuple((_type(value), name) for name, value in constants.items()))
     framebuffer = GPUFrameBuffer(color_slots=target)
     with framebuffer.bind():
         gpu.state.viewport_set(0, 0, *size)
         gpu.state.blend_set(blend)
-        if shapes is not None:
+        if shapes is not None and onto is None:
             framebuffer.clear(color=(0.0,) * 4)
         program.bind()
         for name, image in textures.items():
@@ -87,8 +101,8 @@ def _type(value):
     return {2: 'VEC2', 4: 'VEC4'}[len(value)] if isinstance(value, tuple) else 'FLOAT'
 
 
-def _shader(source, samplers, constants):
-    key = source, samplers, constants
+def _shader(source, corners, samplers, constants):
+    key = source, corners, samplers, constants
     if key not in _shaders:
         info = GPUShaderCreateInfo()
         for kind, name in constants:
@@ -96,12 +110,13 @@ def _shader(source, samplers, constants):
         for slot, name in enumerate(samplers):
             info.sampler(slot, 'FLOAT_2D', name)
         between = GPUStageInterfaceInfo("between")
-        between.flat('FLOAT', "number")
+        for kind, name in corners.hands_on:
+            between.flat(kind, name)
         info.vertex_in(0, 'VEC2', "place")
         info.vertex_in(1, 'FLOAT', "value")
         info.vertex_out(between)
         info.fragment_out(0, 'VEC4', "result")
-        info.vertex_source(VERTEX)
+        info.vertex_source(corners.source)
         info.fragment_source(_OVERWRITTEN + source if bpy.app.version >= (5, 3, 0) else source)
         _shaders[key] = gpu.shader.create_from_info(info)
     return _shaders[key]
