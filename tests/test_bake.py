@@ -327,3 +327,18 @@ def test_undo(plane):
     assert not any(node.type == 'TEX_IMAGE' for node in channel().id_data.shader_group.nodes)
     bpy.ops.ed.redo()
     assert channel().is_baked()
+
+
+def test_exported_image_is_a_png_of_its_own(tmp_path):
+    """Not a renamed JPEG, and without saving unsaved strokes to the file of the image."""
+    settings = bpy.context.scene.render.image_settings
+    settings.file_format = 'JPEG'
+    source, copy = tmp_path / "photo.jpg", tmp_path / "copy.png"
+    images.new("Photo", 8, 8, color=(0.5, 0.5, 0.5, 1.0)).save_render(str(source))
+    before = source.read_bytes()
+    image = bpy.data.images.load(str(source))
+    image.pixels.foreach_set([1.0, 0.0, 0.0, 1.0] * 64)
+    image.update()
+    images.export(image, copy)
+    assert copy.read_bytes().startswith(b"\x89PNG") and source.read_bytes() == before and image.is_dirty
+    assert tuple(bpy.data.images.load(str(copy)).pixels[:4]) == (1.0, 0.0, 0.0, 1.0)

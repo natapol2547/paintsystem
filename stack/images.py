@@ -66,13 +66,31 @@ def rewrite(image, pixels, size=None):
 
 
 def export(image, path):
-    """Save a PNG copy. Saving the image itself would make it use the new file from then on."""
-    copy = duplicate(image)
+    """Save a copy, as OpenEXR if the image has float colors, and as PNG otherwise.
+
+    Saving the image itself would make it use the new file from then on, and a copy of it would keep its file format.
+    """
+    copy = bpy.data.images.new(
+        image.name, *image.size, alpha=True, float_buffer=image.is_float,
+        is_data=image.is_float or image.colorspace_settings.is_data)  # float colors are linear, as in an OpenEXR file
     try:
-        copy.file_format = 'PNG'
+        pixels = np.empty(len(image.pixels), dtype=np.float32)
+        image.pixels.foreach_get(pixels)
+        copy.pixels.foreach_set(pixels)
+        copy.file_format = 'OPEN_EXR' if image.is_float else 'PNG'
         copy.save(filepath=str(path))
     finally:
         bpy.data.images.remove(copy)
+
+
+def read_file(path):
+    """The pixels of a file that `export` wrote. Raises RuntimeError without the file."""
+    image = bpy.data.images.load(path)
+    try:
+        image.colorspace_settings.is_data = True  # the numbers as they are in the file
+        return read(image)
+    finally:
+        bpy.data.images.remove(image)
 
 
 def set_alpha(image, alpha):
