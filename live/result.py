@@ -88,7 +88,7 @@ def make(filter, size, bakes):
             return False
         pictures[output] = flatten.Picture(picture.texture)
     below = flatten.flatten(filter.stack.plan, filter.color, filter.uv_maps, size, pictures)
-    made = filters.apply(filter.layer, below, size[0] / filter.size[0], is_data(filter.channel), _seam_map(filter))
+    made = filters.apply(filter.layer, below, filter.size, is_data(filter.channel), _seam_map(filter))
     _store(filter, size, filters.stored(made, is_data(filter.channel)))
     return True
 

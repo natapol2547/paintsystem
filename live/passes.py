@@ -24,6 +24,10 @@ def texture(pixels):
     return GPUTexture((width, height), format='RGBA32F', data=gpu.types.Buffer('FLOAT', pixels.size, pixels.ravel()))
 
 
+def size(image):
+    return image.width, image.height
+
+
 def triangles(places):
     """Triangles to draw. Places go from 0 to 1."""
     return _batch('TRIS', places, np.zeros(len(places)))
