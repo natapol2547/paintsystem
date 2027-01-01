@@ -216,6 +216,26 @@ def test_buttons(plane, tmp_path):
     assert tuple(exported.pixels) == tuple(channel_outputs(tree)[0].bake_image.pixels)
 
 
+@pytest.mark.parametrize("name, file_format", [("Photo.png", 'PNG'), ("Photo.jpg", 'JPEG')])
+def test_unsaved_strokes_on_an_image_from_a_file(plane, tmp_path, name, file_format):
+    image = bpy.data.images.new("Photo", 8, 8)
+    image.filepath_raw = str(tmp_path / name)
+    image.file_format = file_format
+    image.save()
+    saved = (tmp_path / name).read_bytes()
+    bpy.data.images.remove(image)
+
+    ops.open_image_layer(filepath=str(tmp_path / name))
+    image = bpy.data.images[name]
+    image.pixels = GREEN * 64
+    channel = active_channel(find.paint_system_tree(plane.active_material))
+    bake.bake_channel(plane.active_material, channel, (8, 8), "UVMap")
+    assert tuple(channel.bake_image.pixels[:4]) == GREEN
+    assert tuple(image.pixels[:4]) == GREEN
+    assert (image.is_dirty, image.packed_file, image.file_format) == (True, None, file_format)
+    assert (tmp_path / name).read_bytes() == saved
+
+
 def test_missing_uv_map(plane):
     ops.new_solid_color_layer()
     with pytest.raises(RuntimeError, match="No mesh with this material has a UV map"):

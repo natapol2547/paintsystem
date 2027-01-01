@@ -10,6 +10,9 @@ from ..stack import images
 from ..stack.read import is_data
 
 
+FORGETS_STROKES = bpy.app.version < (5, 2, 0)
+
+
 class Target(NamedTuple):
     """The faces to bake: those of the objects that show one of the materials."""
     objects: list
@@ -33,14 +36,40 @@ def render_channel(material, channel, size, target):
     group = find.group_node(material)
     image = images.new(f"{material.name} {channel.channel_name}", *size, is_data=is_data(channel))
     try:
-        _render_socket(material, group.outputs[channel.channel_name], image, target)
-        if channel.use_alpha:
-            _render_alpha(material, group.outputs[alpha_socket(channel.channel_name)], image, target)
+        with _unsaved_strokes():
+            _render_socket(material, group.outputs[channel.channel_name], image, target)
+            if channel.use_alpha:
+                _render_alpha(material, group.outputs[alpha_socket(channel.channel_name)], image, target)
         images.store(image)
     except RuntimeError:
         bpy.data.images.remove(image)
         raise
     return image
+
+
+@contextmanager
+def _unsaved_strokes():
+    """Let Cycles see strokes on images from a file that are not saved yet.
+
+    Before 5.2, it reads the file instead and Blender throws the strokes away, unless the image is packed.
+    """
+    painted = [
+        (image, image.file_format) for image in bpy.data.images
+        if FORGETS_STROKES and image.is_dirty and image.source == 'FILE' and image.packed_file is None]
+    for image, _file_format in painted:
+        image.pack()
+        _mark_unsaved(image)
+    try:
+        yield
+    finally:
+        for image, file_format in painted:
+            image.unpack(method='REMOVE')
+            image.file_format = file_format  # packing makes it PNG or OpenEXR
+            _mark_unsaved(image)
+
+
+def _mark_unsaved(image):
+    image.pixels[0] = image.pixels[0]
 
 
 def _render_alpha(material, socket, image, target):
