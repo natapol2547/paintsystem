@@ -122,3 +122,15 @@ def test_dabs_of_paint_stay_on_their_island(settings):
     is_shown = positions(obj, SIZE)[1]
     wrong = np.where(is_left, made[..., 2], made[..., 0])[is_shown]
     assert (wrong > 0.05).mean() < 0.001
+
+
+@pytest.mark.parametrize("overlap", [0.6, 3.0, 20.0])
+def test_islands_that_overlap_keep_their_colors(overlap):
+    points = [(x, y, 0) for x in range(4) for y in range(2)]
+    half = overlap / SIZE / 2.0
+    obj = add_mesh(
+        points, [(0, 2, 3, 1), (4, 6, 7, 5)], [square(0.3 + half, 0.5, 0.4), square(0.7 - half, 0.5, 0.4)])
+    colors = stripes(obj)
+    made = filtered(add_paint(obj, colors), filter='SHARPEN', amount=0.0)
+    is_shown = positions(obj, SIZE)[1]
+    assert np.abs(made - colors)[is_shown].max() * 255.0 < 1.5

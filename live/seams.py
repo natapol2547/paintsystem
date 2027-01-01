@@ -123,6 +123,15 @@ void main() {
   }
 }"""
 
+# Where islands overlap, the nearest border can be one that the place is outside of, although it is on a face.
+_LEAVE_OUT_OTHERS = _BORDERS + """
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  result = texelFetch(nearest, p, 0);
+  bool is_outside = result.r > 0.0 && distance_to(int(result.r) - 1, gl_FragCoord.xy).y < -0.1;
+  if (is_outside && texelFetch(faces, p, 0).r > 0.5) result.r = 0.0;
+}"""
+
 
 class Seams(NamedTuple):
     """Textures for shaders with WALK, where places are in pixels of `nearest`."""
@@ -149,7 +158,9 @@ def draw(islands, size):
     while jump > 1:
         jump //= 2
         nearest = _spread(known, nearest, jump)
-    return Seams(known, _spread(known, nearest, 1))
+    nearest = _spread(known, nearest, 1)
+    return Seams(known, passes.draw(
+        _LEAVE_OUT_OTHERS, size, {"borders": known, "nearest": nearest, "faces": faces}, format='R32F'))
 
 
 def _spread(known, nearest, jump):
