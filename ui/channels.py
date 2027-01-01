@@ -112,7 +112,7 @@ def _draw_settings(layout, context, channel):
         "paint_system.toggle_channel_alpha", depress=channel.use_alpha,
         icon='CHECKBOX_HLT' if channel.use_alpha else 'CHECKBOX_DEHLT')
     if not find.group_node(material).outputs[channel.name].is_linked:
-        column.label(text="Not linked to the shader yet", icon='INFO')
+        column.label(text="Not linked to the shader", icon='INFO')
     node = find.normal_node(material, channel)
     if node is not None and node.bl_idname == "ShaderNodeNormalMap":
         column.prop(node, "space")

@@ -122,7 +122,7 @@ def test_base_color_of_other_channels(cube):
     setup.ensure_tree(cube)
     ops.add_channel(name="Roughness")
     ops.new_solid_color_layer()
-    assert "Base | default_value | mute" in layers()
+    assert "Base (0.5) | mute" in layers()
     ops.add_channel(name="Emission")
     ops.new_solid_color_layer()
     assert "default_value | Base | mute" in layers()
@@ -142,7 +142,7 @@ def test_channel_settings(cube):
         ops.add_channel(name=name)
         assert channels()[channels().index("Alpha Output") + 1:] == settings
     ops.add_custom_channel(type='VECTOR')
-    assert channels()[-1] == "Not linked to the shader yet"
+    assert channels()[-1] == "Not linked to the shader"
 
 
 def test_warning_before_painting_on_the_original_image(cube):

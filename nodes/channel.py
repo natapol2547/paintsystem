@@ -48,7 +48,7 @@ class PaintSystemBake(PropertyGroup):
     fingerprint: StringProperty(description="The settings of the layers when they were baked")
     painted_since: BoolProperty(description="Whether a layer was painted on after the bake")
     auto_update: BoolProperty(
-        name="Auto Refresh", description="Make the image again when the layers change", update=notify_owner)
+        name="Auto Update", description="Make the image again when the layers change", update=notify_owner)
 
 
 def _on_rename(channel, context):

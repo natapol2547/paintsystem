@@ -188,17 +188,19 @@ def _draw_base_row(row, material, channel=None):
     if node is None and source.socket.type == 'RGBA':
         _draw_base_color(_swatch_cell(row), material, channel, text="")
     elif node is None:
-        row.label(**channel_icon(channel))
+        _swatch_cell(row).label(**channel_icon(channel))
     elif getattr(node, "image", None) is not None:
         row.label(**_image_icon(row, node.image))
     else:
         row.label(icon='NODE')
     row.separator()
-    row.label(text="Base" if node is None else f"Base ({_source_name(node)})")
-    if node is None and source.socket.type == 'VALUE':
-        value = row.row()
-        value.ui_units_x = 2.5
-        value.prop(source.socket, "default_value", text="", emboss=False)
+    if node is not None:
+        name = f"Base ({_source_name(node)})"
+    elif source.socket.type == 'VALUE':
+        name = f"Base ({source.socket.default_value:.3g})"
+    else:
+        name = "Base"
+    row.label(text=name)
 
 
 def _draw_base_color(layout, material, channel, text):
