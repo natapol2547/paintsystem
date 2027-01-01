@@ -4,7 +4,7 @@ from bpy.types import Node
 
 from .changes import notify_owner
 from .common import MASK, PaintSystemNode, draw_image
-from .plan import Output, add_image
+from .plan import Output, add_image, add_uv_map
 from .sockets import PaintSystemMaskSocket
 
 
@@ -31,7 +31,7 @@ class PaintSystemImageMaskNode(PaintSystemNode, Node):
         if self.image is None:
             return None
         x, y = location
-        texture = add_image(plan, key, self.image, self.uv_map, location)
+        texture = add_image(plan, key, self.image, add_uv_map(plan, key, self.uv_map, location), location)
         gray = plan.add_node(
             f"{key}/gray", "ShaderNodeRGBToBW", inputs={"Color": Output(texture, "Color")},
             location=(x + 280.0, y))

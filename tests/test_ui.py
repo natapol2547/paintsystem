@@ -264,7 +264,7 @@ def test_nodes_show_what_the_sidebar_shows(cube):
     painting = tree()
     image = active_layer(painting)
     blending = ["blend_mode", "clip", "lock_alpha", "lock", "opacity"]
-    assert draw_node(image) == [*blending, "image", "uv_map"]
+    assert draw_node(image) == [*blending, "image", "coordinates", "uv_map"]
     assert draw_node(mask_of(image)) == ["image", "uv_map", "invert"]
     blending.remove("lock_alpha")
 
@@ -282,11 +282,27 @@ def test_nodes_show_what_the_sidebar_shows(cube):
     assert draw_node(layer) == [*blending, "source", "attribute"]
     layer.source = 'OBJECT'
     assert draw_node(layer) == [*blending, "source", "attribute"]
-    assert layers()
     ops.new_folder()
     assert draw_node(active_layer(painting)) == blending
     bpy.context.view_layer.objects.active = None
     assert "uv_map" in draw_node(image)
+
+
+def test_settings_of_a_placed_image(cube):
+    ops.new_image_layer(name="Paint")
+    assert "coordinates" not in layers()  # in a closed panel
+    layer = active_layer(tree())
+    for coordinates, settings in (
+            ('Projection', ["Set from View", "View from Projection"]), ('Decal', ["object", "Add Guide"]),
+            ('Window', [])):
+        layer.coordinates = coordinates
+        shown = layers()
+        start = shown.index("coordinates") + 1
+        assert shown[start:start + len(settings)] == settings
+        assert draw_node(layer)[-len(settings) - 1:] == ["coordinates", *settings]
+    layer.object = cube
+    layer.coordinates = 'Decal'
+    assert "Select Guide" in layers()
 
 
 def test_nodes_show_which_layers_are_linked(cube):

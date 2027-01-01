@@ -3,8 +3,7 @@ from bpy.types import Operator
 
 from ..bake import merge
 from ..material.uv import ensure_uv_map
-from ..nodes.image_layer import PaintSystemImageLayerNode
-from ..stack.read import is_adjustment, source_of
+from ..stack.read import is_adjustment, is_paintable, source_of
 from .bake import can_bake, wait_cursor
 from .common import EditsLayer, current_channel, current_layer, mesh_object
 from .layers import NewImage
@@ -45,7 +44,7 @@ class PAINT_SYSTEM_OT_convert_to_image(NewImage, EditsLayer, Operator):
     @classmethod
     def poll_layer(cls, context, layer):
         source = source_of(layer)
-        if source is None or source.bl_idname == PaintSystemImageLayerNode.bl_idname:
+        if source is None or is_paintable(source):
             cls.poll_message_set("The layer is an image already")
             return False
         if is_adjustment(layer):

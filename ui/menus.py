@@ -1,10 +1,9 @@
 """Menus, and the panels that open from a panel header."""
 from bpy.types import Menu, Panel
 
-from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..operators.common import current_channel, current_layer, current_tree, mesh_object
 from ..stack import clipboard
-from ..stack.read import is_adjustment, is_folder, is_linked, source_of
+from ..stack.read import is_adjustment, is_folder, is_linked, is_paintable, source_of
 from .icons import icon
 
 
@@ -18,9 +17,13 @@ class PAINT_SYSTEM_MT_add_layer(Menu):
         layout.separator()
         layout.operator("paint_system.new_image_layer", text="New Image", **icon("image"))
         layout.operator("paint_system.open_image_layer", text="Open Image", **icon("import"))
+        layout.operator("paint_system.open_image_layer", text="Image Decal", icon='MESH_CUBE').coordinates = 'Decal'
+        layout.operator(
+            "paint_system.open_image_layer", text="Projected Image", icon='CAMERA_DATA').coordinates = 'Projection'
         layout.operator("paint_system.new_solid_color_layer", **icon("fill"))
         layout.operator("paint_system.new_random_color_layer", icon='SEQ_HISTOGRAM')
         layout.menu("PAINT_SYSTEM_MT_add_gradient", **icon("gradient"))
+        layout.operator("paint_system.new_fake_light_layer", icon='LIGHT')
         layout.menu("PAINT_SYSTEM_MT_add_texture", **icon("texture"))
         layout.menu("PAINT_SYSTEM_MT_add_adjustment", **icon("adjustment"))
         layout.menu("PAINT_SYSTEM_MT_add_geometry", icon='MESH_DATA')
@@ -82,7 +85,7 @@ class PAINT_SYSTEM_MT_layer(Menu):
         layout.operator("paint_system.merge_layer", text="Merge Up", **icon("merge_up")).direction = 'UP'
         layout.operator("paint_system.merge_layer", text="Merge Down", **icon("merge_down")).direction = 'DOWN'
         source = source_of(layer) if layer is not None else None
-        if source is not None and source.bl_idname != PaintSystemImageLayerNode.bl_idname and not is_adjustment(layer):
+        if source is not None and not is_paintable(source) and not is_adjustment(layer):
             layout.operator("paint_system.convert_to_image", **icon("image"))
 
 

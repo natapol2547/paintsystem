@@ -12,7 +12,8 @@ from ..nodes.solid_color_layer import PaintSystemSolidColorLayerNode
 from ..operators.common import current_tree, mesh_object
 from ..paint.canvas import canvas_of
 from ..stack.active import active_channel, active_layer
-from ..stack.read import is_adjustment, is_base, is_folder, is_linked, mask_of, rows, source_of, visible_rows
+from ..stack.read import (
+    is_adjustment, is_base, is_folder, is_linked, is_paintable, mask_of, rows, source_of, visible_rows)
 from .icons import icon
 from .layer_settings import draw_blending
 from .main import SidebarPanel, width_in_units
@@ -335,7 +336,10 @@ def _draw_settings(layout, context, tree, layer):
     if source is None:
         settings.box().label(text="Linked to a layer that is gone", icon='ERROR')
     elif source.bl_idname == PaintSystemImageLayerNode.bl_idname:
-        header, image = settings.panel("paint_system_image", default_closed=True)
+        # Open for a decal or a projection, which is placed there.
+        is_closed = is_paintable(source)
+        header, image = settings.panel(
+            "paint_system_image" if is_closed else "paint_system_placed_image", default_closed=is_closed)
         header.label(text="Image", **icon("image"))
         if tree.nodes.active == layer:  # not its mask
             header.menu("PAINT_SYSTEM_MT_filters")

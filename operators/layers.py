@@ -18,7 +18,9 @@ from ..nodes.solid_color_layer import PaintSystemSolidColorLayerNode
 from ..stack import edit, images
 from ..stack.read import is_data, is_folder, is_linked, rows
 from ..stack.active import active_channel
+from ..stack.view import find_view
 from .common import AddsLayer, EditsLayer, current_layer, current_tree, mesh_object
+from .coordinates import place
 
 SIZES = [(str(size), str(size), f"{size} x {size} pixels") for size in (1024, 2048, 4096, 8192)]
 
@@ -85,10 +87,23 @@ class PAINT_SYSTEM_OT_open_image_layer(AddsLayer, ImportHelper, Operator):
     bl_idname = "paint_system.open_image_layer"
     bl_label = "Open Image"
 
+    coordinates: EnumProperty(name="Coordinates", options={'HIDDEN', 'SKIP_SAVE'}, items=[
+        ('UV', "UV", "Add a layer from an image file"),
+        ('Decal', "Decal", "Add an image like a sticker, in a box that you can move over the surface"),
+        ('Projection', "Projection", "Add an image that is thrown onto the mesh from where you look now"),
+    ])
     filter_image: bpy.props.BoolProperty(default=True, options={'HIDDEN'})
     filter_folder: bpy.props.BoolProperty(default=True, options={'HIDDEN'})
 
+    @classmethod
+    def description(cls, context, properties):
+        return properties.bl_rna.properties["coordinates"].enum_items[properties.coordinates].description
+
     def execute(self, context):
+        obj = mesh_object(context)
+        if self.coordinates != 'UV' and find_view(context) is None:
+            self.report({'ERROR'}, "Open a 3D Viewport")
+            return {'CANCELLED'}
         try:
             image = bpy.data.images.load(self.filepath, check_existing=True)
         except RuntimeError as error:
@@ -99,9 +114,11 @@ class PAINT_SYSTEM_OT_open_image_layer(AddsLayer, ImportHelper, Operator):
             return {'CANCELLED'}
         if is_data(active_channel(tree)) and image.users == 0:
             image.colorspace_settings.name = 'Non-Color'
-        edit.add_layer(
+        layer = edit.add_layer(
             tree, PaintSystemImageLayerNode.bl_idname, Path(self.filepath).stem, image=image,
-            uv_map=ensure_uv_map(mesh_object(context)))
+            uv_map=ensure_uv_map(obj), coordinates=self.coordinates)
+        if self.coordinates != 'UV':
+            place(layer, context, obj)
         return {'FINISHED'}
 
 

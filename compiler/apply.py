@@ -1,5 +1,5 @@
 """Makes a shader node group match a plan, writing only what differs."""
-from ..nodes.plan import GROUP_INPUT, GROUP_OUTPUT
+from ..nodes.plan import GROUP_INPUT, GROUP_OUTPUT, ObjectRotation
 
 KEY = "paint_system_key"
 SOCKETS = "paint_system_sockets"
@@ -92,8 +92,28 @@ def _apply_nodes(plan, group, identifiers):
         for name, value in planned.properties.items():
             _assign(node, name, value)
         for name, value in planned.values.items():
-            _assign(_socket(node.inputs, key, name, identifiers), "default_value", value)
+            socket = _socket(node.inputs, key, name, identifiers)
+            if isinstance(value, ObjectRotation):
+                _follow_rotation(socket, value.object)
+            else:
+                _assign(socket, "default_value", value)
     return existing
+
+
+def _follow_rotation(socket, obj):
+    """Drive a rotation input with that of an object. Removing the node removes the drivers."""
+    path = socket.path_from_id("default_value")
+    animation = socket.id_data.animation_data
+    for index, axis in enumerate("XYZ"):
+        curve = animation.drivers.find(path, index=index) if animation is not None else None
+        if curve is None:
+            curve = socket.driver_add("default_value", index)
+            curve.driver.type = 'SUM'  # needs no Python, which Blender blocks in files from others
+            variable = curve.driver.variables.new()
+            variable.type = 'TRANSFORMS'
+            variable.targets[0].transform_type = f"ROT_{axis}"
+            variable.targets[0].rotation_mode = 'XYZ'
+        _assign(curve.driver.variables[0].targets[0], "id", obj)
 
 
 def _socket(sockets, node_key, name, identifiers):

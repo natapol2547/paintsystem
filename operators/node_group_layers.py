@@ -6,8 +6,7 @@ from ..compiler import presets
 from ..material.uv import ensure_uv_map
 from ..nodes.node_group_layer import PaintSystemNodeGroupLayerNode
 from ..stack import edit, guides
-from ..stack.read import source_of
-from .common import AddsLayer, current_layer, mesh_object
+from .common import AddsLayer, mesh_object
 from .layers import next_name
 
 
@@ -28,6 +27,23 @@ class PAINT_SYSTEM_OT_new_gradient_layer(AddsLayer, Operator):
         if self.gradient != 'DISTANCE':
             settings.update(coordinates='Object', object=guides.new(f"{obj.name} {name}", obj, self.gradient))
         edit.add_layer(tree, PaintSystemNodeGroupLayerNode.bl_idname, name, **settings)
+        return {'FINISHED'}
+
+
+class PAINT_SYSTEM_OT_new_fake_light_layer(AddsLayer, Operator):
+    """Add a gradient that shades the mesh like a light. Turn its arrow, or choose a light to follow instead"""
+    bl_idname = "paint_system.new_fake_light_layer"
+    bl_label = "Fake Light"
+
+    def execute(self, context):
+        tree = self.tree(context)
+        if tree is None:
+            return {'CANCELLED'}
+        obj = mesh_object(context)
+        name = next_name(tree, "Fake Light")
+        edit.add_layer(
+            tree, PaintSystemNodeGroupLayerNode.bl_idname, name, node_group=presets.gradient('LINEAR'),
+            coordinates='Normal', object=guides.new(f"{obj.name} {name}", obj, 'LIGHT'))
         return {'FINISHED'}
 
 
@@ -77,37 +93,9 @@ class PAINT_SYSTEM_OT_new_node_group_layer(AddsLayer, Operator):
         return {'FINISHED'}
 
 
-class PAINT_SYSTEM_OT_select_guide(Operator):
-    """Select the object that places this layer, so you can move, turn and scale it"""
-    bl_idname = "paint_system.select_guide"
-    bl_label = "Select Guide"
-    bl_options = {'REGISTER', 'UNDO'}
-
-    @classmethod
-    def poll(cls, context):
-        return _guide(context) is not None
-
-    def execute(self, context):
-        guide = _guide(context)
-        guides.show(guide, context.object)
-        if context.mode != 'OBJECT':
-            bpy.ops.object.mode_set(mode='OBJECT')
-        guide.hide_set(False)
-        # The mesh stays the active object, so the panel keeps showing its layers.
-        for obj in context.view_layer.objects:
-            obj.select_set(obj == guide)
-        return {'FINISHED'}
-
-
-def _guide(context):
-    """Of the node that the button is on, or else of the active layer."""
-    layer = getattr(context, "node", None) or current_layer(context)
-    return getattr(source_of(layer), "object", None) if layer is not None else None
-
-
 classes = (
     PAINT_SYSTEM_OT_new_gradient_layer,
     PAINT_SYSTEM_OT_new_texture_layer,
     PAINT_SYSTEM_OT_new_node_group_layer,
-    PAINT_SYSTEM_OT_select_guide,
+    PAINT_SYSTEM_OT_new_fake_light_layer,
 )

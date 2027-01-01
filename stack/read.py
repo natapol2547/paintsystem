@@ -33,6 +33,11 @@ def linked_node(socket):
     return None
 
 
+def is_paintable(node):
+    """Whether a layer or mask has an image that the brush can paint on, which only works along a UV map."""
+    return hasattr(node, "image") and getattr(node, "coordinates", 'UV') == 'UV'
+
+
 def layers(slot):
     """The layers stacked on an input, top first."""
     return [layer for layer, _slot in _walk(slot)]

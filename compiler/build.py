@@ -2,7 +2,7 @@
 from ..nodes.channel_output import alpha_socket
 from ..nodes.common import RESULT
 from ..nodes.folder import CONTENTS, PASS_THROUGH
-from ..nodes.plan import GROUP_INPUT, GROUP_OUTPUT, LayerColor, Output, Plan, add_image
+from ..nodes.plan import GROUP_INPUT, GROUP_OUTPUT, LayerColor, Output, Plan, add_image, add_uv_map
 from ..stack.read import (
     blend_mode_as_one, channel_outputs, is_adjustment, is_base, is_folder, layers, mask_of, source_of)
 from .blend import CLEAR, add_blend, add_clipped, add_fade
@@ -70,9 +70,10 @@ class _Stack:
 
     def add_bake(self):
         """Show the baked image of the channel."""
-        texture = add_image(
-            self.plan, f"{self.channel.name}/bake", self.channel.bake_image, self.channel.bake_uv_map,
-            self._place())
+        key = f"{self.channel.name}/bake"
+        place = self._place()
+        vector = add_uv_map(self.plan, key, self.channel.bake_uv_map, place)
+        texture = add_image(self.plan, key, self.channel.bake_image, vector, place)
         return LayerColor(Output(texture, "Color"), Output(texture, "Alpha"))
 
     def add(self, slot, below):

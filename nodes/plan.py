@@ -12,6 +12,11 @@ class Output(NamedTuple):
     socket: str
 
 
+class ObjectRotation(NamedTuple):
+    """The rotation of an object in the scene, as the value of an input that keeps following it."""
+    object: Any
+
+
 class LayerColor(NamedTuple):
     """What a layer shows. Each part is an `Output` or a constant value."""
     color: Any
@@ -60,13 +65,15 @@ class Plan:
         return key
 
 
-def add_image(plan, key, image, uv_map, location):
-    """Add an image texture and, when `uv_map` is given, the node that selects it."""
-    inputs = {}
-    if uv_map:
-        x, y = location
-        uv = plan.add_node(
-            f"{key}/uv", "ShaderNodeUVMap", properties={"uv_map": uv_map}, location=(x - 200.0, y - 200.0))
-        inputs["Vector"] = Output(uv, "UV")
+def add_uv_map(plan, key, uv_map, location):
+    """Add the node that selects a UV map. An empty name is the one marked for rendering."""
+    x, y = location
+    return Output(plan.add_node(
+        f"{key}/uv", "ShaderNodeUVMap", properties={"uv_map": uv_map}, location=(x - 200.0, y - 200.0)), "UV")
+
+
+def add_image(plan, key, image, vector, location, extension='REPEAT'):
+    """Add an image texture. The extension says what it shows outside of the image."""
     return plan.add_node(
-        f"{key}/image", "ShaderNodeTexImage", properties={"image": image}, inputs=inputs, location=location)
+        f"{key}/image", "ShaderNodeTexImage", properties={"image": image, "extension": extension},
+        inputs={"Vector": vector}, location=location)
