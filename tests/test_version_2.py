@@ -8,6 +8,7 @@ import pytest
 
 from paint_system.bake.outdated import is_outdated
 from paint_system.material import find, preview
+from paint_system.nodes import changes
 from paint_system.nodes.folder import PASS_THROUGH
 from paint_system.stack import guides
 from paint_system.stack.active import active_channel, active_layer
@@ -109,16 +110,29 @@ def test_layers_that_this_version_does_not_have():
     depth = layers["Depth"]
     assert depth.bl_label == "Node Group" and depth.node_group.name == "Depth"
     assert layers["Clipped to Nothing"].mute
-    assert [note.split(" ", 2)[1:] for note in notes if note.startswith(('"Depth"', '"Odd"'))] == [
-        ["had", '2 groups. Only "New Group" has layers now, and the others are node groups'],
-        ["is", "a Node Group layer now, and can't be painted on"],
-        ["no", "longer shows or hides itself on certain frames"]]
+    assert {
+        '"Odd" had 2 groups. Only "New Group" has layers now, and the others are node groups',
+        '"Depth" in "Odd" is a Node Group layer now, and can\'t be painted on',
+        '"Depth" in "Odd" no longer shows or hides itself on certain frames'} <= set(notes)
 
 
 def test_animated_layer():
     node = Parts(old_layers("Main")["Paint"].node_tree).nodes["pre_mix"]
     node.inputs["Opacity"].keyframe_insert("default_value", frame=1)
-    assert '"Paint" has lost the animation of its settings' in convert.convert_all()
+    assert '"Paint" in "Main" has lost the animation of its settings' in convert.convert_all()
+
+
+def test_conversion_counts_as_one_change():
+    """Before 5.1, Texture Paint adds an undo step for a property that changes outside of a group."""
+    causes = []
+
+    def listen(_tree):
+        causes.append(changes.cause)
+
+    changes.subscribe(listen)
+    convert.convert_all()
+    changes.unsubscribe(listen)
+    assert set(causes) == {None}
 
 
 def test_bake():

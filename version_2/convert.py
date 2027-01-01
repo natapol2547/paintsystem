@@ -46,8 +46,9 @@ def convert_all():
                 shown.append((material, group, conversion.tree_for(material, group)))
     for material, group, tree in shown:
         _show(material, group, tree)
-    for _material, group, tree in shown:
-        _take_over_bakes(group, tree)
+    with changes.grouped():
+        for _material, group, tree in shown:
+            _take_over_bakes(group, tree)
     _remove_old(found)
     return conversion.notes
 
@@ -108,13 +109,14 @@ class _Conversion:
         guide = found.settings.get("object")
         if guide is not None and any(collection.name.startswith(_GUIDES) for collection in guide.users_collection):
             guide[guides.MARK] = True
+        name = f'"{source.name}" in "{source.id_data.name}"'
         if source.type == 'IMAGE' and found.idname != PaintSystemImageLayerNode.bl_idname:
-            self.notes.append(f'"{source.name}" is a Node Group layer now, and can\'t be painted on')
+            self.notes.append(f"{name} is a Node Group layer now, and can't be painted on")
         if source.actions:
-            self.notes.append(f'"{source.name}" no longer shows or hides itself on certain frames')
+            self.notes.append(f"{name} no longer shows or hides itself on certain frames")
         animation = source.node_tree.animation_data
         if animation is not None and animation.action is not None:
-            self.notes.append(f'"{source.name}" has lost the animation of its settings')
+            self.notes.append(f"{name} has lost the animation of its settings")
 
 
 class _Stacks:
