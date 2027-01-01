@@ -18,6 +18,7 @@ from paint_system.version_2 import convert, data
 from paint_system.version_2.parts import Parts
 
 from layout import draw
+from pictures import bake
 
 FILE = Path(__file__).parent / "files" / "version_2.blend"
 
@@ -162,6 +163,16 @@ def test_nothing_old_stays():
     assert not any(data.NAME in material for material in bpy.data.materials)
     assert len(bpy.data.node_groups) < before
     assert bpy.data.node_groups.get("PS Second (Odd)")  # the material still shows it
+
+
+def test_gradient_map_follows_the_average_of_a_color():
+    """Not its luminance, which would be 0.19 here."""
+    convert.convert_all()
+    material = bpy.data.materials["Preview"]
+    find.group_node(material).inputs["Color"].default_value = (0.9, 0.0, 0.0, 1.0)
+    bpy.context.view_layer.objects.active = bpy.data.objects["Preview"]
+    color = np.median(bake(material, tree("Preview").channels["Color"]), axis=(0, 1))
+    assert color == pytest.approx((0.584, 0.584, 0.584, 1.0), abs=0.01)  # 0.3, as a color for the screen
 
 
 def test_pass_through_folder():

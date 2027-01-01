@@ -33,7 +33,8 @@ def make(layer, find_places=lambda parts, links: []):
         if sockets:
             group.interface.new_socket(name, in_out='INPUT', socket_type=type)
         for socket in sockets:
-            group.links.new(given.outputs[name], socket)
+            source = given.outputs[name]
+            group.links.new(_average(group, source) if name == COLOR and socket.type == 'VALUE' else source, socket)
     for name, source in shown:
         group.interface.new_socket(
             name, in_out='OUTPUT', socket_type="NodeSocketColor" if name == COLOR else "NodeSocketFloat")
@@ -41,6 +42,19 @@ def make(layer, find_places=lambda parts, links: []):
     given.location.x = min(node.location.x for node in group.nodes) - 200.0
     output.location.x = max(node.location.x + node.width for node in group.nodes) + 60.0
     return group
+
+
+def _average(group, color):
+    """The average of red, green and blue.
+
+    It is what these nodes got before in EEVEE, and since Blender 5 in Cycles. A color would become its luminance.
+    """
+    node = group.nodes.new("ShaderNodeVectorMath")
+    node.operation = 'DOT_PRODUCT'
+    node.inputs[1].default_value = (1.0 / 3.0,) * 3
+    node.hide = True
+    group.links.new(color, node.inputs[0])
+    return node.outputs["Value"]
 
 
 def after(label, output):
