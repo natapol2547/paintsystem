@@ -297,3 +297,25 @@ def test_undo_changes_that_are_not_in_the_layers(painting):
     for expected in ((1, False), (0, True), (0, False)):
         bpy.ops.ed.undo()
         assert seen() == expected
+
+
+def test_materials_are_built_again_when_undo_removes_an_image(cube):
+    """Blender may draw them with the image that is gone otherwise, and crash."""
+    bpy.ops.ed.undo_push(message="Start")
+    ops.new_image_layer(*UNDO, **SIZE)
+    ops.fill_image(*UNDO)
+    ops.toggle_paint_mode(*UNDO)
+    updated = []
+
+    def remember(_scene, depsgraph):
+        updated.extend(update.id.original for update in depsgraph.updates if update.is_updated_shading)
+
+    bpy.app.handlers.depsgraph_update_post.append(remember)
+    try:
+        bpy.ops.ed.undo()
+        updated.clear()
+        bpy.ops.ed.undo()
+        bpy.context.view_layer.update()
+    finally:
+        bpy.app.handlers.depsgraph_update_post.remove(remember)
+    assert tree().shader_group in updated

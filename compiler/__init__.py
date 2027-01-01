@@ -10,6 +10,8 @@ from .build import build_plan
 
 OWNER = "paint_system_tree"
 
+_images = set()  # before Undo or Redo
+
 
 def compile_tree(tree):
     if tree.library is not None:
@@ -43,6 +45,26 @@ def _compile_all(*_args):
             compile_tree(tree)
 
 
+def _all_images():
+    return {(image.session_uid, image.as_pointer()) for image in bpy.data.images}
+
+
+@persistent
+def _before_undo(*_args):
+    global _images
+    _images = _all_images()
+
+
+@persistent
+def _after_undo(*_args):
+    _compile_all()
+    if _images - _all_images():
+        # Blender may still draw the materials with the images that are gone now, and crash.
+        for tree in filter(is_paint_system_tree, bpy.data.node_groups):
+            if tree.shader_group is not None:
+                tree.shader_group.update_tag()
+
+
 @persistent
 def _finish_waiting(*_args):
     changes.flush()
@@ -50,8 +72,10 @@ def _finish_waiting(*_args):
 
 _handlers = (
     (bpy.app.handlers.load_post, _compile_all),
-    (bpy.app.handlers.undo_post, _compile_all),
-    (bpy.app.handlers.redo_post, _compile_all),
+    (bpy.app.handlers.undo_pre, _before_undo),
+    (bpy.app.handlers.redo_pre, _before_undo),
+    (bpy.app.handlers.undo_post, _after_undo),
+    (bpy.app.handlers.redo_post, _after_undo),
     (bpy.app.handlers.save_pre, _finish_waiting),
 )
 
