@@ -8,7 +8,7 @@ from ..compiler import tree_of
 # Which input of each surface shader a channel paints.
 SURFACE_INPUTS = {
     "ShaderNodeBsdfPrincipled": {
-        "Color": "Base Color", "Metallic": "Metallic", "Roughness": "Roughness", "Alpha": "Alpha",
+        "Color": "Base Color", "Metallic": "Metallic", "Roughness": "Roughness",
         "Emission": "Emission Color", "Normal": "Normal", "Height": "Normal"},
     "ShaderNodeBsdfDiffuse": {"Color": "Color", "Roughness": "Roughness", "Normal": "Normal", "Height": "Normal"},
 }

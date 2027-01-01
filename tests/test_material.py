@@ -131,7 +131,7 @@ def test_channels(cube):
     principled(material).inputs["Roughness"].default_value = 0.25
     before = snapshot(material)
     tree = setup.ensure_tree(cube)
-    assert find.available_channels(material) == ["Metallic", "Roughness", "Alpha", "Emission", "Normal", "Height"]
+    assert find.available_channels(material) == ["Metallic", "Roughness", "Emission", "Normal", "Height"]
 
     setup.add_channel(tree, "Roughness")
     assert active_channel(tree).channel_name == "Roughness"
@@ -277,35 +277,6 @@ def test_an_alpha_texture_stays_under_the_layers(cube):
     assert group.inputs["Color Alpha"].links[0].from_socket == texture.outputs["Alpha"]
     assert alpha_source(material) == "Color Alpha"
 
-    setup.remove(material)
-    assert snapshot(material) == before
-
-
-@pytest.mark.parametrize("has_texture", [False, True])
-def test_an_alpha_channel_takes_over_from_the_color(cube, has_texture):
-    material = cube.active_material
-    alpha = principled(material).inputs["Alpha"]
-    alpha.default_value = 0.75
-    if has_texture:
-        texture = material.node_tree.nodes.new("ShaderNodeTexImage")
-        material.node_tree.links.new(texture.outputs["Alpha"], alpha)
-    before = snapshot(material)
-    tree = setup.ensure_tree(cube)
-    with_color = snapshot(material)
-
-    setup.add_channel(tree, "Alpha")
-    group = find.group_node(material)
-    assert alpha_source(material) == "Alpha"
-    assert not group.inputs["Color Alpha"].is_linked
-    assert group.inputs["Color Alpha"].default_value == 1.0
-    if has_texture:
-        assert group.inputs["Alpha"].links[0].from_node == texture
-    else:
-        assert group.inputs["Alpha"].default_value[0] == 0.75
-
-    setup.remove_channel(active_channel(tree))
-    assert snapshot(material) == with_color
-    setup.add_channel(tree, "Alpha")
     setup.remove(material)
     assert snapshot(material) == before
 

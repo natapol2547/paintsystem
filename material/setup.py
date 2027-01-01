@@ -45,16 +45,9 @@ def add_channel(tree, name):
 def remove_channel(channel):
     """Remove a channel and its layers. The materials get back what they had before."""
     tree = channel.id_data
-    name = channel.channel_name
-    materials = find.materials_using(tree)
-    shaders = [find.surface(material) for material in materials]
-    for material in materials:
-        _disconnect_channel(material, name)
+    for material in find.materials_using(tree):
+        _disconnect_channel(material, channel.channel_name)
     edit.remove_channel(tree, channel)
-    if name == "Alpha":
-        for material, shader in zip(materials, shaders):
-            if shader is not None:
-                _connect_color_alpha(material, find.group_node(material), shader)
     preview.follow(tree)
 
 
@@ -131,8 +124,6 @@ def _connect_channel(material, name):
     shader = find.surface(material)
     if shader is None or name not in find.SURFACE_INPUTS[shader.bl_idname]:
         return
-    if name == "Alpha":  # takes the shader's Alpha over from the Color channel
-        _disconnect(material, group, COLOR_ALPHA)
     if name in find.NORMAL_NODES:
         target = _normal_input(material, shader, name)
     else:
@@ -208,8 +199,8 @@ def _take_out(material, node):
 
 
 def _connect_color_alpha(material, group, shader):
-    """Let the alpha of the Color channel drive the shader's Alpha, unless an Alpha channel does."""
-    if COLOR_ALPHA in group.inputs and "Alpha" not in group.inputs and "Alpha" in shader.inputs:
+    """Let the alpha of the Color channel drive the shader's Alpha."""
+    if COLOR_ALPHA in group.inputs and "Alpha" in shader.inputs:
         _connect(material, group, COLOR_ALPHA, shader.inputs["Alpha"])
 
 
