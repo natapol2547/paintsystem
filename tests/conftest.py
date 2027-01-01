@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import bpy
+import gpu
 import pytest
 
 ROOT = Path(__file__).parent.parent
@@ -72,3 +73,14 @@ def plane():
     obj = bpy.context.object
     setup.ensure_tree(obj)
     return obj
+
+
+@pytest.fixture(scope="session")
+def graphics():
+    """Skips a test where nothing can be drawn. Without a window, Blender can only do that from 5.2 on."""
+    try:
+        if hasattr(gpu, "init"):
+            gpu.init()
+        gpu.platform.renderer_get()
+    except SystemError as error:
+        pytest.skip(str(error))
