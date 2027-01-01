@@ -1,10 +1,18 @@
 """Draws into textures on the graphics card: one shader for every pixel of a picture."""
+import bpy
 import gpu
 import numpy as np
 from gpu.types import (
     GPUBatch, GPUFrameBuffer, GPUShaderCreateInfo, GPUStageInterfaceInfo, GPUTexture, GPUVertBuf, GPUVertFormat)
 
 VERTEX = "void main() { gl_Position = vec4(place, 0.0, 1.0); number = value; }"
+# Blender 5.3 on OpenGL writes the slot of every texture to the uniform at location 0. Without this one, that can be a
+# sampler, which then reads another texture.
+_OVERWRITTEN = """
+#ifdef GPU_OPENGL
+layout(location = 0) uniform int overwritten;
+#endif
+"""
 
 _shaders = {}
 _everywhere = None
@@ -37,8 +45,7 @@ def draw(source, size, textures, *, shapes=None, blend='NONE', format='RGBA16F',
         if shapes is not None:
             framebuffer.clear(color=(0.0,) * 4)
         program.bind()
-        # Backwards, because Blender 5.3 on OpenGL gives the first sampler the texture that is bound last.
-        for name, image in reversed(textures.items()):
+        for name, image in textures.items():
             program.uniform_sampler(name, image)
         for name, value in constants.items():
             program.uniform_float(name, value)
@@ -91,7 +98,7 @@ def _shader(source, samplers, constants):
         info.vertex_out(between)
         info.fragment_out(0, 'VEC4', "result")
         info.vertex_source(VERTEX)
-        info.fragment_source(source)
+        info.fragment_source(_OVERWRITTEN + source if bpy.app.version >= (5, 3, 0) else source)
         _shaders[key] = gpu.shader.create_from_info(info)
     return _shaders[key]
 
