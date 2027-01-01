@@ -8,8 +8,21 @@ _FILL_MARGINS = READ + WALK + """
 void main() {
   vec2 size = vec2(textureSize(nearest, 0)), scale = size / vec2(textureSize(image, 0));
   vec2 place = gl_FragCoord.xy * scale;
-  result = distance_to_border(place).y >= 0.0
-    ? get(image, ivec2(gl_FragCoord.xy)) : get_between(image, walk(place, vec2(0.0), scale.x) / size);
+  result = get(image, ivec2(gl_FragCoord.xy));
+  if (distance_to_border(place).y >= 0.0) return;
+  vec2 at = walk(place, vec2(0.0), scale.x) / scale - 0.5;
+  vec2 corner = floor(at), part = at - corner;
+  vec4 sum = vec4(0.0);
+  float total = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec2 to = vec2(i % 2, i / 2);
+    vec2 weights = mix(1.0 - part, part, to);
+    // The pixels of other margins can have any color.
+    float weight = weights.x * weights.y * (distance_to_border((corner + to + 0.5) * scale).y >= 0.0 ? 1.0 : 0.0);
+    sum += get(image, ivec2(corner + to)) * weight;
+    total += weight;
+  }
+  if (total > 0.0) result = sum / total;
 }"""
 _SHARPEN = COLOR + """
 void main() {

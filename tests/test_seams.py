@@ -72,6 +72,13 @@ def test_colors_in_the_gaps_do_not_mix_in(settings):
     assert np.abs(made[positions(strip, SIZE)[1]] - (0.2, 0.6, 0.4)).max() * 255.0 < 1.5
 
 
+def test_colors_next_to_an_island_do_not_mix_in():
+    """Its edge goes through the middle of pixels."""
+    strip = add_strip([(0.3, 0.5, 0.4)])
+    made = filtered(add_paint(strip, (0.2, 0.6, 0.4)), filter='BLUR', radius=4.0)
+    assert np.abs(made[positions(strip, SIZE)[1]] - (0.2, 0.6, 0.4)).max() * 255.0 < 1.5
+
+
 def test_an_island_on_top_of_a_larger_one():
     """The large one doesn't notice."""
     points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)]

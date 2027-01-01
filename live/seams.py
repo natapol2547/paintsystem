@@ -46,13 +46,13 @@ float crossing(int id, vec2 place, vec2 way) {{
   float at = dot(place + way * part - ends.xy, along) / dot(along, along);
   return at >= 0.0 && at <= 1.0 ? part : 2.0;
 }}
-// Move a place on either side of a border away from it, if it is too close.
-vec2 keep_off(int id, vec2 place, float closest) {{
-  float away = distance_to(id, place).y;
+// Move a place on either side of a border away from it, so far that the four pixels around it are on the same side.
+vec2 keep_off(int id, vec2 place, float pixel) {{
+  float away = distance_to(id, place).y, closest = dot(abs(inward(id)), vec2(pixel));
   return place + inward(id) * max(closest - abs(away), 0.0) * (away < -0.01 ? -1.0 : 1.0);
 }}
 // Where a way over the surface ends. In the gaps between islands, it starts where the nearest border leads.
-// The end keeps off borders, so that a color mixed from pixels of this size has nothing from outside in it.
+// The end keeps off borders, so that a color mixed from four pixels of this size has nothing from outside in it.
 vec2 walk(vec2 place, vec2 way, float pixel) {{
   vec2 inside = vec2(0.0);  // from the last border to a pixel that surely belongs to the island
   for (int i = 0; i < {_STEPS}; i++) {{
@@ -63,7 +63,7 @@ vec2 walk(vec2 place, vec2 way, float pixel) {{
     bool is_inside = away.y >= (i == 0 ? -0.01 : -0.75);
     if (is_inside) {{
       float left = length(way);
-      if (left <= away.x) return keep_off(id, place + way, 0.75 * pixel);
+      if (left <= away.x) return keep_off(id, place + way, pixel);
       float open = max(away.x, 1.0) / left;
       float part = crossing(id, place, way);
       bool crosses = part <= min(4.0 * open, 1.0);
