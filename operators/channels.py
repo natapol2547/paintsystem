@@ -1,8 +1,9 @@
-from bpy.props import StringProperty
+from bpy.props import EnumProperty, StringProperty
 from bpy.types import Operator
 
 from ..material import find, preview, setup
 from ..paint import undo
+from ..stack import edit
 from ..stack.active import active_channel
 from .common import current_channel, current_tree, mesh_object
 
@@ -50,6 +51,24 @@ class PAINT_SYSTEM_OT_remove_channel(Operator):
         return {'FINISHED'}
 
 
+class PAINT_SYSTEM_OT_move_channel(Operator):
+    """Change the order of the channels, in the list and on the node in the material"""
+    bl_idname = "paint_system.move_channel"
+    bl_label = "Move Channel"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    direction: EnumProperty(items=[('UP', "Up", ""), ('DOWN', "Down", "")])
+
+    @classmethod
+    def poll(cls, context):
+        tree = current_tree(context)
+        return tree is not None and len(tree.channels) > 1
+
+    def execute(self, context):
+        edit.move_channel(current_tree(context), current_channel(context), -1 if self.direction == 'UP' else 1)
+        return {'FINISHED'}
+
+
 class PAINT_SYSTEM_OT_toggle_channel_alpha(Operator):
     """Give the group node an output for where this channel has paint. For Color, it makes the material see-through"""
     bl_idname = "paint_system.toggle_channel_alpha"
@@ -93,6 +112,7 @@ class PAINT_SYSTEM_OT_preview_channel(Operator):
 classes = (
     PAINT_SYSTEM_OT_add_channel,
     PAINT_SYSTEM_OT_remove_channel,
+    PAINT_SYSTEM_OT_move_channel,
     PAINT_SYSTEM_OT_toggle_channel_alpha,
     PAINT_SYSTEM_OT_preview_channel,
 )

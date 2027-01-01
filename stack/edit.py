@@ -39,6 +39,18 @@ def remove_channel(tree, channel):
         select_channel(tree, next(iter(tree.channels), None))
 
 
+def move_channel(tree, channel, step):
+    """Move a channel up (-1) or down (1) in the list, if it can go further."""
+    index = tree.channels.find(channel.name)
+    if not 0 <= index + step < len(tree.channels):
+        return
+    with changes.grouped():
+        tree.channels.move(index, index + step)
+        tree.match_output()
+        arrange(tree)
+        changes.notify(tree)
+
+
 def add_layer(tree, idname, name, **settings):
     """Add a layer above the active one, or at the top of the active folder if it is open."""
     with changes.grouped():

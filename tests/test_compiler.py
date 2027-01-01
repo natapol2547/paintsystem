@@ -291,6 +291,8 @@ def test_random_edits_match_a_fresh_build(tree, seed):
 
     def change_channel():
         if tree.channels:
+            channel = rng.choice(tree.channels)
+            edit.move_channel(tree, channel, rng.choice([-1, 1]))
             rng.choice(tree.channels).name = f"Channel {rng.random()}"
 
     def remove_channel():

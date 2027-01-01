@@ -87,6 +87,9 @@ def _draw_list(layout, tree):
     buttons.operator_context = 'INVOKE_REGION_WIN'
     buttons.menu("PAINT_SYSTEM_MT_add_channel", text="", icon='ADD')
     buttons.operator("paint_system.remove_channel", text="", icon='REMOVE')
+    buttons.separator()
+    buttons.operator("paint_system.move_channel", text="", icon='TRIA_UP').direction = 'UP'
+    buttons.operator("paint_system.move_channel", text="", icon='TRIA_DOWN').direction = 'DOWN'
 
 
 def _draw_settings(layout, context, channel):

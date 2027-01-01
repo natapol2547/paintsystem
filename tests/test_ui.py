@@ -129,7 +129,7 @@ def test_channel_settings(cube):
     assert not bpy.types.PAINT_SYSTEM_PT_channels.poll(bpy.context)
     setup.ensure_tree(cube)
     assert channels() == [
-        "Color", "Preview Channel", "Color", "Remove Channel", "Channel Settings",
+        "Color", "Preview Channel", "Color", "Remove Channel", "Move Channel", "Move Channel", "Channel Settings",
         "Alpha Output"]
     ops.add_channel(name="Roughness")
     assert channels()[-1] == "Alpha Output"

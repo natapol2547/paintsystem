@@ -112,6 +112,9 @@ def test_channels(cube):
     tree().active_channel_index = 0
     assert labels() == ["Image 1", "Base"]
     tree().active_channel_index = 1
+    ops.move_channel(direction='UP')
+    assert [channel.name for channel in tree().channels] == ["Roughness", "Color"]
+    assert active_channel(tree()).name == "Roughness"
     ops.remove_channel()
     assert active_channel(tree()).name == "Color"
     with pytest.raises(RuntimeError):

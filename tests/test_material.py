@@ -5,7 +5,7 @@ from paint_system.material import find, setup
 from paint_system.material.uv import ensure_uv_map
 from paint_system.stack import edit, images
 from paint_system.stack.active import active_channel, active_layer, select_channel
-from paint_system.stack.read import is_data, rows
+from paint_system.stack.read import group_output, is_data, rows
 
 ops = bpy.ops.paint_system
 
@@ -315,6 +315,21 @@ def test_the_alpha_of_a_channel_can_be_turned_off_and_on(cube, has_texture):
     assert value.links[0].from_node == texture if has_texture else value.default_value == 0.75
     ops.toggle_channel_alpha()
     setup.remove(material)
+    assert snapshot(material) == before
+
+
+def test_moving_a_channel_keeps_the_links(cube):
+    material = cube.active_material
+    tree = setup.ensure_tree(cube)
+    setup.add_channel(tree, "Roughness")
+    setup.add_channel(tree, "Metallic")
+    before = snapshot(material)
+    edit.move_channel(tree, tree.channels["Metallic"], -1)
+    edit.move_channel(tree, tree.channels["Metallic"], -1)
+    edit.move_channel(tree, tree.channels["Metallic"], -1)  # it is first already
+    assert [socket.name for socket in find.group_node(material).outputs] == [
+        "Metallic", "Color", "Color Alpha", "Roughness"]
+    assert [socket.name for socket in group_output(tree).inputs] == ["Metallic", "Color", "Roughness"]
     assert snapshot(material) == before
 
 
