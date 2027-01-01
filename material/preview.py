@@ -58,14 +58,14 @@ def update_view(scene):
     if any(map(is_on, bpy.data.materials)):
         if VIEW_TRANSFORM not in scene:
             scene[VIEW_TRANSFORM] = settings.view_transform
-            _set_view_transform(settings, 'Standard')
+            set_view_transform(settings, 'Standard')
     elif VIEW_TRANSFORM in scene:
         if settings.view_transform == 'Standard':
-            _set_view_transform(settings, scene[VIEW_TRANSFORM])
+            set_view_transform(settings, scene[VIEW_TRANSFORM])
         del scene[VIEW_TRANSFORM]
 
 
-def _set_view_transform(settings, name):
+def set_view_transform(settings, name):
     try:
         settings.view_transform = name
     except TypeError:

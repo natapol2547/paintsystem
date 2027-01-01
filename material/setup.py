@@ -44,7 +44,7 @@ def add_custom_channel(tree, name, type, color_space):
     """Add a channel that the artist links to what it is for. Under its layers, it is white or 0."""
     channel = edit.add_channel(tree, name, type=type, color_space=color_space)
     for material in find.materials_using(tree):
-        _set_value(find.group_node(material).inputs[channel.name], 1.0 if type == 'COLOR' else 0.0)
+        set_value(find.group_node(material).inputs[channel.name], 1.0 if type == 'COLOR' else 0.0)
     preview.follow(tree)
 
 
@@ -105,17 +105,23 @@ def make_single_user(material):
                 channel.bake.image = images.duplicate(channel.bake.image)
         changes.notify(tree)
 
-    links = material.node_tree.links
+    show(group, tree)
+
+
+def show(group, tree):
+    """Let a group node show other layers. Sockets with the same name keep their links and values."""
+    links = group.id_data.links
     sources = {link.to_socket.name: link.from_socket for socket in group.inputs for link in socket.links}
-    values = {socket.name: _value(socket) for socket in group.inputs}
+    values = {socket.name: value_of(socket) for socket in group.inputs}
     targets = [(link.from_socket.name, link.to_socket) for socket in group.outputs for link in socket.links]
     group.node_tree = tree.shader_group
-    for name, value in values.items():
-        group.inputs[name].default_value = value
-    for name, source in sources.items():
-        links.new(source, group.inputs[name])
+    for name in values.keys() & group.inputs.keys():
+        set_value(group.inputs[name], values[name])
+    for name in sources.keys() & group.inputs.keys():
+        links.new(sources[name], group.inputs[name])
     for name, target in targets:
-        links.new(group.outputs[name], target)
+        if name in group.outputs:
+            links.new(group.outputs[name], target)
 
 
 def add_surface(obj):
@@ -186,8 +192,8 @@ def _turn_on_emission(base, shader):
     if strength.is_linked or strength.default_value > 0.0 or base.is_linked:
         return
     strength.default_value = 1.0
-    base.node[EMISSION] = _value(base)
-    _set_value(base, 0.0)
+    base.node[EMISSION] = value_of(base)
+    set_value(base, 0.0)
 
 
 def _normal_input(material, shader, paints):
@@ -244,7 +250,7 @@ def _connect(material, group, name, target):
         links.new(source, group.inputs[name])
         _make_room(source.node, group)
     else:
-        _set_value(group.inputs[name], _value(target))
+        set_value(group.inputs[name], value_of(target))
     links.new(group.outputs[name], target)
 
 
@@ -258,18 +264,18 @@ def _disconnect(material, group, name):
             links.new(source, target)
             continue
         links.remove(target.links[0])
-        _set_value(target, _value(socket))
+        set_value(target, value_of(socket))
     if source is not None:
         links.remove(socket.links[0])
-    _set_value(socket, 1.0)
+    set_value(socket, 1.0)
 
 
-def _value(socket):
+def value_of(socket):
     """The value of a socket when nothing is linked to it: a number, or a tuple for colors and vectors."""
     return tuple(socket.default_value) if socket.type in {'RGBA', 'VECTOR'} else socket.default_value
 
 
-def _set_value(socket, value):
+def set_value(socket, value):
     """Set a color, a vector or a number from any of these, if the socket holds one."""
     numbers = value if isinstance(value, tuple) else (value, value, value)
     if socket.type == 'RGBA':

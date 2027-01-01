@@ -57,8 +57,8 @@ def add_layer(tree, idname, name, **settings):
     """Add a layer above the active one, or at the top of the active folder if it is open."""
     with changes.grouped():
         slot = _slot_for_new(tree)
-        layer = _new_node(tree, idname, name, settings)
-        _insert(tree, layer, slot)
+        layer = new_node(tree, idname, name, settings)
+        insert(tree, layer, slot)
         arrange(tree)
         select(tree, layer)
     return layer
@@ -67,8 +67,8 @@ def add_layer(tree, idname, name, **settings):
 def replace_layers(tree, replaced, idname, name, **settings):
     """Put one new layer in the place of adjacent layers, given top first."""
     with changes.grouped():
-        layer = _new_node(tree, idname, name, settings)
-        _insert(tree, layer, row_of(active_channel(tree), replaced[0]).slot)
+        layer = new_node(tree, idname, name, settings)
+        insert(tree, layer, row_of(active_channel(tree), replaced[0]).slot)
         for old in replaced:
             _take_out(tree, old)
             _delete(tree, with_contents(old))
@@ -80,7 +80,7 @@ def replace_layers(tree, replaced, idname, name, **settings):
 def convert_layer(tree, layer, idname, **settings):
     """Give a layer another type. It keeps its name, place and mask."""
     with changes.grouped():
-        converted = _new_node(tree, idname, layer.label, settings)
+        converted = new_node(tree, idname, layer.label, settings)
         _move_mask(tree, layer, converted)
         _swap(tree, layer, converted)
         _delete(tree, with_contents(layer))
@@ -106,9 +106,9 @@ def duplicate_layer(tree, layer):
     """Put a copy of a layer above it. Its image or node group is copied too, so the two can differ."""
     with changes.grouped():
         slot = row_of(active_channel(tree), layer).slot
-        copy = _copy(tree, layer)
+        copy = copy_layer(tree, layer)
         copy.label = f"{layer.label} Copy"
-        _insert(tree, copy, slot)
+        insert(tree, copy, slot)
         arrange(tree)
         select(tree, copy)
     return copy
@@ -120,10 +120,10 @@ def paste_layers(tree, copied, linked=False):
     Layers can come from another tree, except linked ones.
     """
     with changes.grouped():
-        copies = [_copy(tree, layer, linked) for layer in copied]
+        copies = [copy_layer(tree, layer, linked) for layer in copied]
         slot = _slot_for_new(tree, copied)
         for copy in reversed(copies):
-            _insert(tree, copy, slot)
+            insert(tree, copy, slot)
         arrange(tree)
         select(tree, copies[0])
     return copies
@@ -132,7 +132,7 @@ def paste_layers(tree, copied, linked=False):
 def unlink_layer(tree, layer):
     """Give a layer its own copy of what it shares with others."""
     with changes.grouped():
-        copy = _copy(tree, layer)
+        copy = copy_layer(tree, layer)
         _swap(tree, layer, copy)
         _delete(tree, [layer])
         arrange(tree)
@@ -147,8 +147,8 @@ def group_layer(tree, layer, name="Folder"):
         folder = tree.nodes.new(PaintSystemFolderNode.bl_idname)
         folder.label = name
         _take_out(tree, layer)
-        _insert(tree, folder, slot)
-        _insert(tree, layer, folder.inputs[CONTENTS])
+        insert(tree, folder, slot)
+        insert(tree, layer, folder.inputs[CONTENTS])
         arrange(tree)
         select(tree, folder)
     return folder
@@ -162,7 +162,7 @@ def ungroup(tree, folder):
         _take_out(tree, folder)
         for layer in reversed(contents):
             _take_out(tree, layer)
-            _insert(tree, layer, slot)
+            insert(tree, layer, slot)
         tree.nodes.remove(folder)
         arrange(tree)
         select(tree, contents[0] if contents else None)
@@ -203,13 +203,13 @@ def move_layer(tree, layer, direction):
             layer = tree.nodes[name]
         slot = move_target(tree, layer, direction)
         _take_out(tree, layer)
-        _insert(tree, layer, slot)
+        insert(tree, layer, slot)
         arrange(tree)
 
 
 def add_mask(tree, layer, idname, name, **settings):
     with changes.grouped():
-        mask = _new_node(tree, idname, name, settings)
+        mask = new_node(tree, idname, name, settings)
         tree.links.new(mask.outputs[MASK], layer.inputs[MASK])
         arrange(tree)
         select(tree, mask)
@@ -243,7 +243,7 @@ def _ensure_output(tree):
         tree.nodes.new(OUTPUT_IDNAME)
 
 
-def _new_node(tree, idname, name, settings):
+def new_node(tree, idname, name, settings):
     node = tree.nodes.new(idname)
     node.label = name
     for key, value in settings.items():
@@ -251,7 +251,7 @@ def _new_node(tree, idname, name, settings):
     return node
 
 
-def _insert(tree, layer, slot):
+def insert(tree, layer, slot):
     """Plug a layer into an input, on top of whatever was there."""
     if slot.is_linked:
         tree.links.new(slot.links[0].from_socket, layer.inputs[BELOW])
@@ -375,7 +375,7 @@ def _copy_properties(node, copy):
         setattr(copy, prop.identifier, value)
 
 
-def _copy(tree, node, linked=False):
+def copy_layer(tree, node, linked=False):
     """Copy a layer or mask, and the contents of a folder.
 
     A normal copy has its own images and masks, also when the original is a linked layer. A linked copy shares them.
@@ -391,9 +391,9 @@ def _copy(tree, node, linked=False):
         if node != source:
             _copy_settings(node, copy)
     if mask is not None:
-        shown = mask if linked else _copy(tree, mask)
+        shown = mask if linked else copy_layer(tree, mask)
         tree.links.new(shown.outputs[MASK], copy.inputs[MASK])
     if is_folder(node):
         for inner in reversed(layers(node.inputs[CONTENTS])):
-            _insert(tree, _copy(tree, inner, linked), copy.inputs[CONTENTS])
+            insert(tree, copy_layer(tree, inner, linked), copy.inputs[CONTENTS])
     return copy
