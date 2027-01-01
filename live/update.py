@@ -48,6 +48,7 @@ _errors = {}  # by tree and owner: the fingerprint that failed, and why
 _is_writing = False
 _is_render_waiting = False
 _is_painting = False  # when the timer last ran
+_due = 0.0  # when the timer runs next
 _draw_handlers = []
 
 
@@ -117,15 +118,25 @@ def _trees():
 
 
 def _start():
-    if not bpy.app.background and not bpy.app.timers.is_registered(_on_timer):
-        bpy.app.timers.register(_on_timer, first_interval=0.0)
+    """Update as soon as Blender is idle, also when the timer is waiting for a pause."""
+    global _due
+    now = time.perf_counter()
+    is_waiting = bpy.app.timers.is_registered(_on_timer)
+    if bpy.app.background or is_waiting and _due <= now:
+        return
+    if is_waiting:
+        bpy.app.timers.unregister(_on_timer)
+    bpy.app.timers.register(_on_timer, first_interval=0.0)
+    _due = now
 
 
 def _on_timer():
-    global _is_render_waiting
+    global _due, _is_render_waiting
     is_last_chance = _is_render_waiting
     try:
-        return _work(finish=is_last_chance)
+        delay = _work(finish=is_last_chance)
+        _due = time.perf_counter() + (delay or 0.0)
+        return delay
     except Exception:  # without this, Blender would stop the timer for good
         traceback.print_exc()
         _jobs.clear()
@@ -282,7 +293,7 @@ def _make_previews(recipes):
         # Half the side takes about a quarter of the time.
         if seconds > 2.0 * PREVIEW_TIME:
             _sides[key] = max(side // 2, SMALLEST_PREVIEW)
-        elif seconds < PREVIEW_TIME / 4.0 and side < largest:
+        elif seconds < PREVIEW_TIME / 2.0 and side < largest:
             _sides[key] = side * 2
 
 
@@ -333,7 +344,7 @@ def _canvases():
 
 def _on_draw():
     """A stroke sends no updates until it ends, but it does draw the view again."""
-    if bpy.app.timers.is_registered(_on_timer) or not _uses:
+    if not _uses or _is_painting and bpy.app.timers.is_registered(_on_timer):
         return
     context = bpy.context
     if not any(operator.bl_idname in _STROKES for window in context.window_manager.windows
