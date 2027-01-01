@@ -33,9 +33,10 @@ SHORT_NAME = 2.3
 AROUND_ROW = 8.5  # the thumbnail and the eye, and what the sidebar has beside the list
 
 TYPE_ICONS = {
-    PaintSystemAttributeLayerNode.bl_idname: 'GROUP_VCOL',
-    PaintSystemGeometryLayerNode.bl_idname: 'MESH_DATA',
-    PaintSystemRandomColorLayerNode.bl_idname: 'SEQ_HISTOGRAM',
+    PaintSystemAttributeLayerNode.bl_idname: "type_attribute",
+    PaintSystemGeometryLayerNode.bl_idname: "type_geometry",
+    PaintSystemRandomColorLayerNode.bl_idname: "type_random_color",
+    PaintSystemSolidColorLayerNode.bl_idname: "type_fill",
 }
 
 
@@ -136,23 +137,30 @@ def _draw_type_icon(row, tree, node):
     if layer is None:
         row.label(icon='UNLINKED')
     elif is_folder(layer):
-        row.prop(
-            layer, "expanded", text="", icon_only=True, emboss=False,
-            **icon("type_folder_open" if layer.expanded else "type_folder"))
+        row.prop(layer, "expanded", text="", icon_only=True, emboss=False, **icon(type_icon(layer)))
     elif layer.bl_idname == PaintSystemSolidColorLayerNode.bl_idname:
         _swatch_cell(row).prop(layer, "color", text="")
-    elif is_adjustment(layer):
-        row.label(**icon("type_adjustment"))
-    elif layer.bl_idname in TYPE_ICONS:
-        row.label(icon=TYPE_ICONS[layer.bl_idname])
-    elif layer.bl_idname == PaintSystemNodeGroupLayerNode.bl_idname:
-        row.label(**icon(_node_group_icon(layer)))
+    elif type_icon(layer) != "type_image":
+        row.label(**icon(type_icon(layer)))
     else:
         is_painted = tree.nodes.active == node and mask_of(node) is not None  # without a mask, the row shows it
         row.label(**_image_icon(row, getattr(layer, "image", None), is_painted=is_painted))
 
 
+def type_icon(layer):
+    """The name of the colored icon for the type of a layer. An image has a thumbnail instead in the list."""
+    if is_folder(layer):
+        return "type_folder_open" if layer.expanded else "type_folder"
+    if is_adjustment(layer):
+        return "type_adjustment"
+    if layer.bl_idname == PaintSystemNodeGroupLayerNode.bl_idname:
+        return _node_group_icon(layer)
+    return TYPE_ICONS.get(layer.bl_idname, "type_image")
+
+
 def _node_group_icon(layer):
+    if layer.coordinates == 'Normal':
+        return "type_fake_light"
     nodes = layer.node_group.nodes if layer.node_group is not None else ()
     if any(node.bl_idname.startswith("ShaderNodeTex") for node in nodes):
         return "type_texture"
