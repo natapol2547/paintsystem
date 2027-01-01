@@ -16,8 +16,13 @@ _light_theme_previews = None
 def icon(name):
     """The arguments that show an icon, as in `layout.label(text="Layers", **icon("layers"))`."""
     if _is_light_theme() and name in _light_theme_previews:
-        return {"icon_value": _light_theme_previews[name].icon_id}
-    return {"icon_value": _previews[name].icon_id}
+        preview = _light_theme_previews[name]
+    else:
+        preview = _previews[name]
+    # Blender loads icons in the background, and an icon stays blank for good when that is
+    # interrupted. Reading the size loads the icon right here.
+    preview.icon_size[:]
+    return {"icon_value": preview.icon_id}
 
 
 def _is_light_theme():
