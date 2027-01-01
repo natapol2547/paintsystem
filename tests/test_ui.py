@@ -168,6 +168,7 @@ def test_channels_and_menus(cube):
     ops.new_image_layer(size='CUSTOM', width=8, height=8)
     ops.add_channel(name="Roughness")
     assert {"Color", "Roughness"} <= set(channels())
+    assert channels().count("Roughness") == channels(width=200).count("Roughness") + 1  # no name in the header
     assert {"Color", "Roughness"} <= set(draw(bpy.types.PAINT_SYSTEM_PT_channel))
     for name in ("add_layer", "add_gradient", "add_texture", "add_adjustment", "add_geometry", "layer", "add_channel"):
         assert draw(getattr(bpy.types, f"PAINT_SYSTEM_MT_{name}"))

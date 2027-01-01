@@ -116,8 +116,7 @@ class HasCoordinates:
         vector = nodes.vector("divided", 'DIVIDE', place, w)
         flat = nodes.vector("flat", 'MULTIPLY', vector, (1.0, 1.0, 0.0))
 
-        to_viewer = nodes.vector(
-            "to_viewer", 'MULTIPLY_ADD', point, (-viewer.w,) * 3, tuple(viewer.xyz))
+        to_viewer = nodes.vector("to_viewer", 'MULTIPLY_ADD', point, (-viewer.w,) * 3, tuple(viewer.xyz))
         facing = nodes.vector(
             "facing", 'DOT_PRODUCT', nodes.vector("direction", 'NORMALIZE', to_viewer), nodes.coordinates('Normal'),
             output="Value")

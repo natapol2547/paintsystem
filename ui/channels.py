@@ -8,7 +8,7 @@ from ..operators.common import current_channel, current_tree, mesh_object
 from ..stack.active import active_channel, select_channel
 from ..stack.read import channel_outputs
 from .icons import icon
-from .main import SidebarPanel
+from .main import SidebarPanel, is_wide
 from .menus import HeaderPopover
 
 
@@ -56,7 +56,8 @@ class PAINT_SYSTEM_PT_channels(SidebarPanel, Panel):
             self.layout.popover("PAINT_SYSTEM_PT_channel", text="No Channel")
             return
         self.layout.popover(
-            "PAINT_SYSTEM_PT_channel", text=channel.channel_name, **channel_icon(channel.channel_name))
+            "PAINT_SYSTEM_PT_channel", text=channel.channel_name if is_wide(context) else "",
+            **channel_icon(channel.channel_name))
         self.layout.operator(
             "paint_system.preview_channel", text="", depress=preview.is_on(context.object.active_material),
             **icon("channel"))

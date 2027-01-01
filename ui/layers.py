@@ -16,13 +16,12 @@ from ..stack.read import (
     is_adjustment, is_base, is_folder, is_linked, is_paintable, mask_of, rows, source_of, visible_rows)
 from .icons import icon
 from .layer_settings import draw_blending
-from .main import SidebarPanel, width_in_units
+from .main import SidebarPanel, is_wide, width_in_units
 from .thumbnails import thumbnail
 
 BUTTON = 1.3
 ROW = 1.5
 SWATCH = 0.8
-NARROW = 12.0
 IMAGE_LIMIT = 28  # EEVEE renders 30 or 31 images in a material, depending on the version, and the shader uses some too
 
 # Widths in a row of the list, in units.
@@ -89,10 +88,6 @@ class PAINT_SYSTEM_UL_layers(UIList):
                 return False
             row = self.row_by_node[row.folder.name] if row.folder is not None else None
         return True
-
-
-def _is_wide(context):
-    return width_in_units(context) > NARROW
 
 
 def _draw_state(line, context, tree, row):
@@ -282,7 +277,7 @@ def _draw_start(layout, context):
 def _draw_bake(layout, context, channel):
     """The switch between the baked image and the layers."""
     row = layout.row(align=True)
-    row.scale_x = BUTTON if _is_wide(context) else 1.0
+    row.scale_x = BUTTON if is_wide(context) else 1.0
     row.scale_y = BUTTON
     row.prop(channel, "use_bake", toggle=True, **icon("bake"))
     row.operator_context = 'INVOKE_REGION_WIN'

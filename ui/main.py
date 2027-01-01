@@ -45,6 +45,10 @@ def width_in_units(context):
     return context.region.width / (20.0 * context.preferences.system.ui_scale)
 
 
+def is_wide(context):
+    return width_in_units(context) > 12.0
+
+
 def _draw_material(row, context, material):
     name = material.name if material is not None else "Empty Slot"
     tree = find.paint_system_tree(material)
