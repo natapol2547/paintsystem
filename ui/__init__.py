@@ -1,6 +1,7 @@
 import bpy
 
-from . import channels, color_window, icons, keymap, layers, main, menus, node_editor, paint_menu, thumbnails
+from . import (
+    channels, color_window, icons, keymap, layers, main, menus, node_editor, node_headers, paint_menu, pen, thumbnails)
 
 classes = menus.classes + main.classes + channels.classes + layers.classes + paint_menu.classes
 
@@ -13,13 +14,16 @@ def register():
     channels.register()
     color_window.register()
     node_editor.register()
+    node_headers.register()
     keymap.register()
 
 
 def unregister():
     keymap.unregister()
+    node_headers.unregister()
     node_editor.unregister()
     color_window.unregister()
+    pen.clear()
     channels.unregister()
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)
