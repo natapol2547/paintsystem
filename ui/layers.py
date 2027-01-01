@@ -2,6 +2,7 @@ from bpy.types import Panel, UIList
 
 from .. import live
 from ..bake.outdated import is_outdated
+from ..compiler.read import shown_images
 from ..material import find
 from ..nodes.attribute_layer import PaintSystemAttributeLayerNode
 from ..nodes.common import draw_image
@@ -297,8 +298,7 @@ def _draw_bake(layout, context, channel):
 
 
 def _draw_image_limit(layout, tree):
-    images = {node.image for node in tree.shader_group.nodes if node.bl_idname == "ShaderNodeTexImage"}
-    if len(images) < IMAGE_LIMIT:
+    if len(shown_images(tree.shader_group)) < IMAGE_LIMIT:
         return
     warning = layout.column(align=True)
     warning.label(text="Near EEVEE's image limit", icon='ERROR')

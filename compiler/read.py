@@ -60,6 +60,21 @@ def describe(value):
     return type(value).__name__ if isinstance(value, bpy.types.bpy_struct) else value
 
 
+def shown_images(group):
+    """The images in a node group that its output shows. The layers under a filter are in the group too."""
+    sources = {}
+    for link in group.links:
+        sources.setdefault(link.to_node.name, []).append(link.from_node)
+    found = set()
+    waiting = [node for node in group.nodes if node.type == 'GROUP_OUTPUT']
+    while waiting:
+        node = waiting.pop()
+        if node.name not in found:
+            found.add(node.name)
+            waiting += sources.get(node.name, [])
+    return {group.nodes[name].image for name in found if group.nodes[name].type == 'TEX_IMAGE'}
+
+
 def data_blocks(plan):
     """Every image, object and node group that a plan uses, in its node groups too."""
     found = {

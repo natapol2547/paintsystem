@@ -201,6 +201,10 @@ def test_warning_near_the_image_limit_of_eevee(cube):
     assert warning not in layers()
     ops.duplicate_layer()
     assert warning in layers()
+    ops.new_filter_layer()
+    active_layer(tree()).result.fingerprint = "made"
+    changes.notify(tree())
+    assert warning not in layers()  # the filter shows one image instead of those below
 
 
 def test_only_what_is_no_image_yet_converts_to_one(cube):
