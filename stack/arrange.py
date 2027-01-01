@@ -5,7 +5,7 @@ from .read import group_output, is_folder, layers, mask_of, top_slot
 
 COLUMN = 280.0
 ROW = 420.0
-STACK = 900.0  # a layer with a texture is about this tall
+STACK = 700.0  # a layer with a texture is about this tall when its mapping is open
 MASK = 200.0
 
 

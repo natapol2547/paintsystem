@@ -359,12 +359,12 @@ def _draw_mapping(layout, context, layer):
         "paint_system_mapping" if is_closed else "paint_system_placement", default_closed=is_closed)
     header.label(text="Mapping", **icon("transform"))
     header.prop(layer, "coordinates", text="")
-    if body is None:
-        return
-    column = body.box().column()
-    layer.draw_mapping(context, column)
+    column = layout
+    if body is not None:
+        column = body.box().column()
+        layer.draw_mapping(context, column)
     if hasattr(layer, "image") and layer.coordinates == 'UV' and layer.is_mapped():
-        column.label(text="Reset it to paint on the layer", icon='INFO')
+        column.label(text="Reset Mapping to paint", icon='INFO')  # also when closed, or the brush seems broken
 
 
 def _draw_mask(layout, context, tree, layer):

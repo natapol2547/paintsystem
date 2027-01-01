@@ -259,7 +259,7 @@ def test_tree_without_a_group_output(cube):
     assert any("Solid Color" in line for line in layers())
 
 
-MAPPING = ["Location", "mapping_location", "Rotation", "mapping_rotation", "Scale", "mapping_scale"]
+MAPPING = ["mapping_location", "mapping_rotation", "mapping_scale"]
 
 
 def test_nodes_show_what_the_sidebar_shows(cube):
@@ -268,7 +268,9 @@ def test_nodes_show_what_the_sidebar_shows(cube):
     painting = tree()
     image = active_layer(painting)
     blending = ["blend_mode", "clip", "lock_alpha", "lock", "opacity"]
-    assert draw_node(image) == [*blending, "image", "coordinates", "uv_map", *MAPPING]
+    assert draw_node(image) == [*blending, "image", "show_mapping", "coordinates"]
+    image.show_mapping = True
+    assert draw_node(image) == [*blending, "image", "show_mapping", "coordinates", "uv_map", *MAPPING]
     assert draw_node(mask_of(image)) == ["image", "uv_map", "invert"]
     blending.remove("lock_alpha")
 
@@ -277,6 +279,7 @@ def test_nodes_show_what_the_sidebar_shows(cube):
     ops.new_adjustment_layer(adjustment='GAMMA')
     assert draw_node(active_layer(painting)) == [*blending, "adjustment", "gamma"]
     ops.new_gradient_layer()
+    active_layer(painting).show_mapping = True
     shown = draw_node(active_layer(painting))
     assert shown[:4] == blending and {"node_group", "coordinates", "object"} <= set(shown)
     ops.new_random_color_layer()
@@ -301,8 +304,9 @@ def test_mapping_panel(cube):
     assert shown[shown.index("coordinates"):][:len(MAPPING) + 2] == ["coordinates", "uv_map", *MAPPING]
     assert "Reset Mapping" not in shown
     active_layer(tree()).mapping_scale = (2.0, 2.0, 2.0)
+    assert "Reset Mapping to paint" in layers()
     shown = layers(open_panels=("paint_system_mapping",))
-    assert "Reset Mapping" in shown and "Reset it to paint on the layer" in shown
+    assert "Reset Mapping" in shown and "Reset Mapping to paint" in shown
     ops.new_gradient_layer()
     assert "mapping_scale" in layers()
     for add in (ops.new_solid_color_layer, ops.new_folder):
@@ -315,6 +319,7 @@ def test_mapping_panel(cube):
 def test_settings_of_a_placed_image(cube):
     ops.new_image_layer(name="Paint")
     layer = active_layer(tree())
+    layer.show_mapping = True
     for coordinates, settings in (
             ('Projection', ["Set from View", "View from Projection"]), ('Decal', ["object", "Add Guide"]),
             ('Window', [])):
@@ -322,7 +327,7 @@ def test_settings_of_a_placed_image(cube):
         shown = layers()
         start = shown.index("coordinates") + 1
         assert shown[start:start + len(settings)] == settings
-        assert draw_node(layer)[-len(settings) - 7:] == ["coordinates", *settings, *MAPPING]
+        assert draw_node(layer)[-len(settings) - 4:] == ["coordinates", *settings, *MAPPING]
     layer.object = cube
     layer.coordinates = 'Decal'
     assert "Select Guide" in layers()

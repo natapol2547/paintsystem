@@ -2,7 +2,7 @@
 from typing import Any, NamedTuple
 
 import bpy
-from bpy.props import EnumProperty, FloatVectorProperty, PointerProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, FloatVectorProperty, PointerProperty, StringProperty
 from mathutils import Matrix, Vector
 
 from .changes import notify_owner
@@ -52,12 +52,14 @@ class HasCoordinates:
 
     # The same as on a Mapping node.
     mapping_location: FloatVectorProperty(
-        name="Location", subtype='XYZ', default=MAPPING["mapping_location"], update=notify_owner)
+        name="Location", subtype='XYZ', precision=3, default=MAPPING["mapping_location"], update=notify_owner)
     mapping_rotation: FloatVectorProperty(
-        name="Rotation", subtype='EULER', default=MAPPING["mapping_rotation"], update=notify_owner)
+        name="Rotation", subtype='EULER', precision=3, default=MAPPING["mapping_rotation"], update=notify_owner)
     mapping_scale: FloatVectorProperty(
-        name="Scale", description="Above 1, the layer gets smaller and repeats", subtype='XYZ',
+        name="Scale", description="Above 1, the layer gets smaller and repeats", subtype='XYZ', precision=3,
         default=MAPPING["mapping_scale"], update=notify_owner)
+
+    show_mapping: BoolProperty(name="Mapping", description="Show how the layer is placed")
 
     def has_mapping(self):
         return True
@@ -72,11 +74,11 @@ class HasCoordinates:
 
     def draw_mapping(self, context, layout):
         """Draw where the coordinates come from, and how the layer is moved on them."""
+        layout.use_property_split = True
+        layout.use_property_decorate = False
         self._draw_source(context, layout.column(align=True))
         for name in MAPPING:
-            column = layout.column(align=True)
-            column.label(text=self.bl_rna.properties[name].name)
-            column.row(align=True).prop(self, name, text="")
+            layout.column(align=True).prop(self, name)
         if self.is_mapped():
             layout.operator("paint_system.reset_mapping", icon='LOOP_BACK')
 

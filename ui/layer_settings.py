@@ -35,9 +35,18 @@ def draw_node(layout, context, layer):
     settings.enabled = not layer.lock
     layer.draw_content(context, settings)
     if layer.has_mapping():
-        mapping = settings.column()
-        mapping.prop(layer, "coordinates", text="")
-        layer.draw_mapping(context, mapping)
+        _draw_mapping(settings, context, layer)
+
+
+def _draw_mapping(layout, context, layer):
+    """The Mapping panel of the sidebar. Blender has no panels on nodes, so a row stands in for the header."""
+    header = layout.row()
+    title = header.row()
+    title.alignment = 'LEFT'
+    title.prop(layer, "show_mapping", emboss=False, icon='DOWNARROW_HLT' if layer.show_mapping else 'RIGHTARROW')
+    header.prop(layer, "coordinates", text="")
+    if layer.show_mapping:
+        layer.draw_mapping(context, layout.column())
 
 
 def _draw_link(layout, layer):
