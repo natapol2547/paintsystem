@@ -161,7 +161,7 @@ def test_channels_and_menus(cube):
     assert "Roughness" in layers()
     channels = draw(bpy.types.PAINT_SYSTEM_PT_channel)
     assert "Color" in channels and "Roughness" in channels
-    for name in ("add_layer", "add_gradient", "add_texture", "add_adjustment", "layer", "add_channel"):
+    for name in ("add_layer", "add_gradient", "add_texture", "add_adjustment", "add_geometry", "layer", "add_channel"):
         assert draw(getattr(bpy.types, f"PAINT_SYSTEM_MT_{name}"))
 
 

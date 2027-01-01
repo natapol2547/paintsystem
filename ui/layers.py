@@ -3,6 +3,7 @@ from bpy.types import Panel, UIList
 from ..bake.outdated import is_outdated
 from ..material import find, preview
 from ..nodes.common import draw_image
+from ..nodes.geometry_layer import PaintSystemGeometryLayerNode
 from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..nodes.node_group_layer import PaintSystemNodeGroupLayerNode
 from ..nodes.solid_color_layer import PaintSystemSolidColorLayerNode
@@ -134,6 +135,8 @@ def _draw_type_icon(row, tree, node):
         _swatch_cell(row).prop(layer, "color", text="")
     elif is_adjustment(layer):
         row.label(**icon("type_adjustment"))
+    elif layer.bl_idname == PaintSystemGeometryLayerNode.bl_idname:
+        row.label(icon='MESH_DATA')
     elif layer.bl_idname == PaintSystemNodeGroupLayerNode.bl_idname:
         row.label(**icon(_node_group_icon(layer)))
     else:

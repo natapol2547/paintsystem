@@ -9,6 +9,7 @@ from ..compiler import presets
 from ..material.uv import ensure_uv_map
 from ..nodes.adjustment_layer import ADJUSTMENTS, PaintSystemAdjustmentLayerNode
 from ..nodes.folder import PaintSystemFolderNode
+from ..nodes.geometry_layer import KINDS, PaintSystemGeometryLayerNode
 from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..nodes.node_group_layer import PaintSystemNodeGroupLayerNode
 from ..nodes.solid_color_layer import PaintSystemSolidColorLayerNode
@@ -136,6 +137,23 @@ class PAINT_SYSTEM_OT_new_adjustment_layer(AddsLayer, Operator):
         return {'FINISHED'}
 
 
+class PAINT_SYSTEM_OT_new_geometry_layer(AddsLayer, Operator):
+    """Add a layer with colors from the shape of the mesh"""
+    bl_idname = "paint_system.new_geometry_layer"
+    bl_label = "Geometry"
+
+    geometry: EnumProperty(name="Geometry", items=KINDS)
+
+    def execute(self, context):
+        tree = self.tree(context)
+        if tree is None:
+            return {'CANCELLED'}
+        name = next(name for identifier, name, _description in KINDS if identifier == self.geometry)
+        edit.add_layer(
+            tree, PaintSystemGeometryLayerNode.bl_idname, next_name(tree, name), geometry=self.geometry)
+        return {'FINISHED'}
+
+
 class PAINT_SYSTEM_OT_new_folder(AddsLayer, Operator):
     """Add a folder to group layers in"""
     bl_idname = "paint_system.new_folder"
@@ -231,6 +249,7 @@ classes = (
     PAINT_SYSTEM_OT_open_image_layer,
     PAINT_SYSTEM_OT_new_solid_color_layer,
     PAINT_SYSTEM_OT_new_adjustment_layer,
+    PAINT_SYSTEM_OT_new_geometry_layer,
     PAINT_SYSTEM_OT_new_folder,
     PAINT_SYSTEM_OT_remove_layer,
     PAINT_SYSTEM_OT_duplicate_layer,

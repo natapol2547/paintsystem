@@ -29,6 +29,7 @@ class PAINT_SYSTEM_MT_add_layer(Menu):
         layout.menu("PAINT_SYSTEM_MT_add_gradient", **icon("gradient"))
         layout.menu("PAINT_SYSTEM_MT_add_texture", **icon("texture"))
         layout.menu("PAINT_SYSTEM_MT_add_adjustment", **icon("adjustment"))
+        layout.menu("PAINT_SYSTEM_MT_add_geometry", icon='MESH_DATA')
         layout.separator()
         layout.operator("paint_system.new_node_group_layer", **icon("node_group"))
         if clipboard.copied_layers():
@@ -55,6 +56,13 @@ class PAINT_SYSTEM_MT_add_adjustment(Menu):
 
     def draw(self, context):
         self.layout.operator_enum("paint_system.new_adjustment_layer", "adjustment")
+
+
+class PAINT_SYSTEM_MT_add_geometry(Menu):
+    bl_label = "Geometry"
+
+    def draw(self, context):
+        self.layout.operator_enum("paint_system.new_geometry_layer", "geometry")
 
 
 class PAINT_SYSTEM_MT_layer(Menu):
@@ -174,6 +182,7 @@ classes = (
     PAINT_SYSTEM_MT_add_gradient,
     PAINT_SYSTEM_MT_add_texture,
     PAINT_SYSTEM_MT_add_adjustment,
+    PAINT_SYSTEM_MT_add_geometry,
     PAINT_SYSTEM_MT_layer,
     PAINT_SYSTEM_MT_filters,
     PAINT_SYSTEM_MT_bake,
