@@ -3,7 +3,7 @@ from bpy.types import Menu, Panel
 
 from ..operators.common import current_channel, current_layer, current_tree, mesh_object
 from ..stack import clipboard
-from ..stack.read import is_adjustment, is_folder, is_linked, is_paintable, source_of
+from ..stack.read import is_adjustment, is_filter, is_folder, is_linked, is_paintable, source_of
 from .icons import icon
 
 
@@ -26,6 +26,7 @@ class PAINT_SYSTEM_MT_add_layer(Menu):
         layout.operator("paint_system.new_fake_light_layer", **icon("fake_light"))
         layout.menu("PAINT_SYSTEM_MT_add_texture", **icon("texture"))
         layout.menu("PAINT_SYSTEM_MT_add_adjustment", **icon("adjustment"))
+        layout.menu("PAINT_SYSTEM_MT_add_filter", **icon("filter"))
         layout.menu("PAINT_SYSTEM_MT_add_geometry", **icon("geometry"))
         layout.operator("paint_system.new_attribute_layer", **icon("attribute"))
         layout.separator()
@@ -54,6 +55,13 @@ class PAINT_SYSTEM_MT_add_adjustment(Menu):
 
     def draw(self, context):
         self.layout.operator_enum("paint_system.new_adjustment_layer", "adjustment")
+
+
+class PAINT_SYSTEM_MT_add_filter(Menu):
+    bl_label = "Filter"
+
+    def draw(self, context):
+        self.layout.operator_enum("paint_system.new_filter_layer", "filter")
 
 
 class PAINT_SYSTEM_MT_add_geometry(Menu):
@@ -85,7 +93,7 @@ class PAINT_SYSTEM_MT_layer(Menu):
         layout.operator("paint_system.merge_layer", text="Merge Up", **icon("merge_up")).direction = 'UP'
         layout.operator("paint_system.merge_layer", text="Merge Down", **icon("merge_down")).direction = 'DOWN'
         source = source_of(layer) if layer is not None else None
-        if source is not None and not is_paintable(source) and not is_adjustment(layer):
+        if source is not None and not is_paintable(source) and (not is_adjustment(layer) or is_filter(layer)):
             layout.operator("paint_system.convert_to_image", **icon("image"))
 
 
@@ -152,6 +160,7 @@ classes = (
     PAINT_SYSTEM_MT_add_gradient,
     PAINT_SYSTEM_MT_add_texture,
     PAINT_SYSTEM_MT_add_adjustment,
+    PAINT_SYSTEM_MT_add_filter,
     PAINT_SYSTEM_MT_add_geometry,
     PAINT_SYSTEM_MT_layer,
     PAINT_SYSTEM_MT_filters,

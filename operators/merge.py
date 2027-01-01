@@ -1,6 +1,7 @@
 from bpy.props import EnumProperty
 from bpy.types import Operator
 
+from .. import live
 from ..bake import merge
 from ..material.uv import ensure_uv_map
 from ..stack.read import is_adjustment, is_filter, is_paintable, source_of
@@ -28,6 +29,7 @@ class PAINT_SYSTEM_OT_merge_layer(EditsLayer, Operator):
         try:
             merged = merge.pair(current_channel(context), current_layer(context), self.direction)
             with wait_cursor(context):
+                live.finish()
                 merge.merge(obj.active_material, merged, merge.uv_map_of(merged) or ensure_uv_map(obj))
         except (RuntimeError, ValueError) as error:
             self.report({'ERROR'}, str(error))
@@ -66,6 +68,7 @@ class PAINT_SYSTEM_OT_convert_to_image(NewImage, EditsLayer, Operator):
         layer = current_layer(context)
         try:
             with wait_cursor(context):
+                live.finish()
                 merge.convert(
                     obj.active_material, layer, self.pixels(), merge.uv_map_of([layer]) or ensure_uv_map(obj))
         except (RuntimeError, ValueError) as error:

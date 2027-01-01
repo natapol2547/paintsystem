@@ -1,5 +1,6 @@
 from bpy.types import Panel, UIList
 
+from .. import live
 from ..bake.outdated import is_outdated
 from ..material import find
 from ..nodes.attribute_layer import PaintSystemAttributeLayerNode
@@ -347,11 +348,21 @@ def _draw_settings(layout, context, tree, layer):
             header.menu("PAINT_SYSTEM_MT_filters")
         if image is not None:
             source.draw_content(context, image.box().column())
+    elif is_filter(source):
+        box = settings.box()
+        source.draw_content(context, box)
+        _draw_filter_warning(box, source)
     elif not is_folder(source):
         source.draw_content(context, settings.box())
     if source is not None and source.has_mapping():
         _draw_mapping(settings, context, source)
     _draw_mask(settings, context, tree, layer)
+
+
+def _draw_filter_warning(layout, layer):
+    warning = live.warning(layer)
+    if warning:
+        layout.label(text=warning, icon='ERROR')
 
 
 def _draw_mapping(layout, context, layer):

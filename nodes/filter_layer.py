@@ -41,6 +41,10 @@ class PaintSystemFilterLayerNode(LayerNode, Node):
     size: EnumProperty(name="Size", items=SIZES, update=notify_owner)
     result: PointerProperty(type=PaintSystemBake)
 
+    def init(self, context):
+        super().init(context)
+        self.result.auto_update = True
+
     def is_adjustment(self):
         return True
 
@@ -50,6 +54,9 @@ class PaintSystemFilterLayerNode(LayerNode, Node):
         for name in SETTINGS[self.filter]:
             column.prop(self, name)
         layout.prop(self, "size")
+        row = layout.row(align=True)
+        row.operator("paint_system.update_filter", text="Update", icon='FILE_REFRESH').layer = self.name
+        row.prop(self.result, "auto_update", toggle=True)
 
     def add_shader_nodes(self, plan, key, location):
         if self.result.image is None or not self.result.fingerprint:  # not made yet

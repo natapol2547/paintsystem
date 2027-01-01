@@ -5,7 +5,7 @@ import bpy
 from bpy.props import BoolProperty, StringProperty
 from bpy.types import Operator
 
-from .. import bake
+from .. import bake, live
 from ..material.uv import ensure_uv_map
 from ..stack import images
 from .common import current_channel, current_tree, mesh_object
@@ -66,6 +66,7 @@ class BakesChannels(NewImage):
         uv_map = self.uv_map or ensure_uv_map(obj)
         try:
             with wait_cursor(context):
+                live.finish()
                 for channel in self.channels(context):
                     bake.bake_channel(obj.active_material, channel, self.pixels(), uv_map)
         except (RuntimeError, ValueError) as error:

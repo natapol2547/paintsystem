@@ -130,7 +130,7 @@ def test_copies_have_their_own_result(tree):
     layer = add_filter(tree, radius=3.0)
     assert ops.duplicate_layer() == {'FINISHED'}
     copy = active_layer(tree)
-    assert copy != layer and copy.radius == 3.0 and copy.result.uv_map == "UVMap"
+    assert copy != layer and copy.radius == 3.0 and copy.result.uv_map == "UVMap" and copy.result.auto_update
     assert copy.result.image not in {None, layer.result.image}
     ops.copy_layer()
     ops.paste_layers()
@@ -164,6 +164,14 @@ def test_merging_is_refused(tree):
         select(tree, active)
         with pytest.raises(RuntimeError, match="A filter changes all the layers below it"):
             ops.merge_layer(direction=direction)
+
+
+def test_new_filter_layer(tree):
+    edit.add_layer(tree, IMAGE, "Paint", image=images.new("Paint", 4, 4), uv_map="UVMap")
+    assert ops.new_filter_layer(filter='SHARPEN') == {'FINISHED'}
+    layer = active_layer(tree)
+    assert (layer.label, layer.filter, layer.result.uv_map) == ("Sharpen 1", 'SHARPEN', "UVMap")
+    assert layer.result.auto_update and not layer.result.fingerprint
 
 
 def test_result_is_kept_in_the_file(tree, tmp_path):

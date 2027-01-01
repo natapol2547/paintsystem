@@ -84,8 +84,10 @@ def painting(cube):
     lambda: ops.merge_layer(*UNDO, direction='DOWN'),
     lambda: ops.fill_image(*UNDO, color=(1.0, 1.0, 1.0, 1.0)),
     lambda: paste_linked(),
+    lambda: ops.new_filter_layer(*UNDO),
     lambda: ops.toggle_paint_mode(*UNDO),
-], ids=["opacity", "move", "remove", "new", "duplicate", "bake", "merge", "fill", "link", "leave paint mode"])
+], ids=["opacity", "move", "remove", "new", "duplicate", "bake", "merge", "fill", "link", "filter layer",
+        "leave paint mode"])
 def test_undo_an_edit_after_painting(painting, edit):
     stroke("r")
     ops.new_image_layer(*UNDO, **SIZE)

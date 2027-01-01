@@ -2,11 +2,13 @@
 import bpy
 
 from . import (
-    bake, channels, clipboard, coordinates, filters, layers, masks, material, merge, node_group_layers, paint)
+    bake, channels, clipboard, coordinates, filter_layers, filters, layers, masks, material, merge, node_group_layers,
+    paint)
 
 classes = (
-    layers.classes + node_group_layers.classes + coordinates.classes + clipboard.classes + masks.classes
-    + filters.classes + channels.classes + material.classes + paint.classes + bake.classes + merge.classes)
+    layers.classes + node_group_layers.classes + filter_layers.classes + coordinates.classes + clipboard.classes
+    + masks.classes + filters.classes + channels.classes + material.classes + paint.classes + bake.classes
+    + merge.classes)
 
 
 def register():
