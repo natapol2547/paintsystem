@@ -32,10 +32,11 @@ class PaintSystemNodeGroupLayerNode(HasCoordinates, LayerNode, Node):
     def is_adjustment(self):
         return self._has_socket(COLOR, 'INPUT')
 
+    def has_mapping(self):
+        return self._has_socket(VECTOR, 'INPUT')
+
     def draw_content(self, context, layout):
         layout.prop(self, "node_group", text="")
-        if self._has_socket(VECTOR, 'INPUT'):
-            self.draw_coordinates(context, layout)
         for node in shown_nodes(self.node_group):
             if node.type == 'VALUE':
                 layout.prop(node.outputs[0], "default_value", text=node.label or node.name)
@@ -56,7 +57,7 @@ class PaintSystemNodeGroupLayerNode(HasCoordinates, LayerNode, Node):
 
     def _add_group(self, plan, key, inputs, location):
         mask = None
-        if self._has_socket(VECTOR, 'INPUT'):
+        if self.has_mapping():
             inputs[VECTOR], mask = self.add_placement(plan, key, location)
         node = plan.add_node(
             f"{key}/group", "ShaderNodeGroup", properties={"node_tree": self.node_group}, inputs=inputs,

@@ -34,6 +34,10 @@ def draw_node(layout, context, layer):
     settings = layout.column()
     settings.enabled = not layer.lock
     layer.draw_content(context, settings)
+    if layer.has_mapping():
+        mapping = settings.column()
+        mapping.prop(layer, "coordinates", text="")
+        layer.draw_mapping(context, mapping)
 
 
 def _draw_link(layout, layer):

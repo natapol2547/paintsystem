@@ -143,7 +143,6 @@ def test_textures(plane, texture):
     value = baked()
     assert len({round(value(x / 16, y / 16), 2) for x in range(16) for y in range(16)}) > 1
     shown = [node.bl_idname for node in shown_nodes(layer.node_group)]
-    assert shown[0] == "ShaderNodeMapping"
     assert (shown[-1] == "ShaderNodeValToRGB") == (texture not in {'CHECKER', 'BRICK'})
 
 

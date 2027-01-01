@@ -71,6 +71,10 @@ class LayerNode(PaintSystemNode):
         """Whether the layer changes the color below it instead of having its own."""
         return False
 
+    def has_mapping(self):
+        """Whether the layer lies on coordinates that can be chosen. Those that do have `HasCoordinates`."""
+        return False
+
     def draw_content(self, context, layout):
         """Draw the settings that only this layer type has."""
 

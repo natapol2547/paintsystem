@@ -173,6 +173,39 @@ def test_decal_on_a_mesh_that_is_not_in_the_middle(cube, camera, tmp_path):
     assert max(abs(place.x - 3.0), abs(place.y), abs(place.z)) == pytest.approx(1.0, abs=0.001)
 
 
+def test_mapping(plane, tmp_path):
+    ops.open_image_layer(filepath=picture(tmp_path))
+    layer = active_layer(tree())
+    assert canvas_of(plane.active_material).image == layer.image
+
+    layer.mapping_location.x = 0.25
+    assert baked()(0.25, 0.5) == near(0.5, 0.5)
+    layer.mapping_location.x = 0.0
+    layer.mapping_scale.x = 2.0
+    place = baked()
+    assert place(0.25, 0.5) == near(0.5, 0.5)
+    assert place(0.7, 0.5) == near(0.4, 0.5)  # it repeats
+    layer.mapping_scale.x = 1.0
+    layer.mapping_rotation.z = math.radians(90.0)
+    assert baked()(0.25, 0.6) == near(0.4, 0.25)
+
+    assert canvas_of(plane.active_material).image is None  # the brush would miss
+    assert ops.convert_to_image.poll()
+    ops.reset_mapping()
+    assert baked()(0.25, 0.6) == near(0.25, 0.6)
+    assert canvas_of(plane.active_material).image == layer.image
+
+
+def test_mapping_of_a_decal(plane, camera, tmp_path):
+    ops.open_image_layer(filepath=picture(tmp_path), coordinates='Decal')
+    layer = active_layer(tree())
+    left, right = baked()(0.3, 0.5), baked()(0.7, 0.5)
+    layer.mapping_scale.x = 2.0
+    place = baked()
+    assert place(0.3, 0.5)[0] == pytest.approx(2 * left[0], abs=0.07)
+    assert right != BASE and place(0.7, 0.5) == BASE  # it ends instead of repeating
+
+
 def test_only_images_on_a_uv_map_can_be_painted(plane, camera, tmp_path):
     ops.open_image_layer(filepath=picture(tmp_path), coordinates='Decal')
     layer = active_layer(tree())

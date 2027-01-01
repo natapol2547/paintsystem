@@ -23,6 +23,7 @@ COORDINATES = [
     ('Projection', "Projection", "Throw it onto the surface from a view, like a projector"),
 ]
 PLACED_BY_OBJECT = {'Object', 'Normal', 'Decal'}
+MAPPING = {"mapping_location": (0.0,) * 3, "mapping_rotation": (0.0,) * 3, "mapping_scale": (1.0,) * 3}
 GRAZING = 0.1  # a projection fades out on faces that it only grazes, up to this cosine of the angle
 
 
@@ -49,9 +50,37 @@ class HasCoordinates:
     projection_view: FloatVectorProperty(size=16, default=_identity(), update=notify_owner)
     projection_window: FloatVectorProperty(size=16, default=_identity(), update=notify_owner)
 
-    def draw_coordinates(self, context, layout):
-        column = layout.column(align=True)
-        column.prop(self, "coordinates", text="")
+    # The same as on a Mapping node.
+    mapping_location: FloatVectorProperty(
+        name="Location", subtype='XYZ', default=MAPPING["mapping_location"], update=notify_owner)
+    mapping_rotation: FloatVectorProperty(
+        name="Rotation", subtype='EULER', default=MAPPING["mapping_rotation"], update=notify_owner)
+    mapping_scale: FloatVectorProperty(
+        name="Scale", description="Above 1, the layer gets smaller and repeats", subtype='XYZ',
+        default=MAPPING["mapping_scale"], update=notify_owner)
+
+    def has_mapping(self):
+        return True
+
+    def is_mapped(self):
+        """Whether the layer is moved, turned or scaled on its coordinates."""
+        return any(tuple(getattr(self, name)) != default for name, default in MAPPING.items())
+
+    def follows_uv_map(self):
+        """Whether the layer lies on the surface just like its UV map, which is all that the brush can paint on."""
+        return self.coordinates == 'UV' and not self.is_mapped()
+
+    def draw_mapping(self, context, layout):
+        """Draw where the coordinates come from, and how the layer is moved on them."""
+        self._draw_source(context, layout.column(align=True))
+        for name in MAPPING:
+            column = layout.column(align=True)
+            column.label(text=self.bl_rna.properties[name].name)
+            column.row(align=True).prop(self, name, text="")
+        if self.is_mapped():
+            layout.operator("paint_system.reset_mapping", icon='LOOP_BACK')
+
+    def _draw_source(self, context, column):
         if self.coordinates == 'UV':
             draw_uv_map(self, context, column)
         elif self.coordinates in PLACED_BY_OBJECT:
@@ -76,26 +105,32 @@ class HasCoordinates:
         nodes = _Nodes(plan, f"{key}/coordinates", location)
         match self.coordinates:
             case 'UV':
-                return Placement(add_uv_map(plan, key, self.uv_map, location))
+                vector = add_uv_map(plan, key, self.uv_map, location)
             case 'Position':
-                return Placement(nodes.add("position", "ShaderNodeNewGeometry", "Position"))
+                vector = nodes.add("position", "ShaderNodeNewGeometry", "Position")
             case 'Normal' if self.object is not None:
-                normal = nodes.add("normal", "ShaderNodeNewGeometry", "Normal")
-                return Placement(nodes.add(
+                vector = nodes.add(
                     "turned", "ShaderNodeVectorRotate", "Vector",
-                    {"Vector": normal, "Rotation": ObjectRotation(self.object)},
-                    rotation_type='EULER_XYZ', invert=True))
+                    {"Vector": nodes.add("normal", "ShaderNodeNewGeometry", "Normal"),
+                     "Rotation": ObjectRotation(self.object)},
+                    rotation_type='EULER_XYZ', invert=True)
             case 'Decal':
-                return self._add_decal(nodes)
+                # Its box is 1 wide, high and deep, with the object in the middle.
+                vector = self._map(nodes, nodes.vector(
+                    "corner", 'ADD', nodes.coordinates('Object', self.object), (0.5, 0.5, 0.5)))
+                return Placement(vector, nodes.is_inside(vector))
             case 'Projection':
                 return self._add_projection(nodes)
-        return Placement(nodes.coordinates(self.coordinates, self.object if self.coordinates == 'Object' else None))
+            case _:
+                vector = nodes.coordinates(self.coordinates, self.object if self.coordinates == 'Object' else None)
+        return Placement(self._map(nodes, vector))
 
-    def _add_decal(self, nodes):
-        """The box of a decal is 1 wide, high and deep, with the object in the middle."""
-        middle = nodes.coordinates('Object', self.object)
-        vector = nodes.vector("corner", 'ADD', middle, (0.5, 0.5, 0.5))
-        return Placement(vector, nodes.is_inside(vector))
+    def _map(self, nodes, vector):
+        if not self.is_mapped():
+            return vector
+        return nodes.add("mapping", "ShaderNodeMapping", "Vector", {
+            "Vector": vector, "Location": tuple(self.mapping_location), "Rotation": tuple(self.mapping_rotation),
+            "Scale": tuple(self.mapping_scale)})
 
     def _add_projection(self, nodes):
         view, window = self.projection()
@@ -113,7 +148,7 @@ class HasCoordinates:
             place = nodes.vector(
                 axis.lower(), 'MULTIPLY_ADD', factor, tuple(projection[row][column] for row in (0, 1, 3)), place)
         w = Output(nodes.add("w", "ShaderNodeSeparateXYZ", "Z", {"Vector": place}).node, "Z")
-        vector = nodes.vector("divided", 'DIVIDE', place, w)
+        vector = self._map(nodes, nodes.vector("divided", 'DIVIDE', place, w))
         flat = nodes.vector("flat", 'MULTIPLY', vector, (1.0, 1.0, 0.0))
 
         to_viewer = nodes.vector("to_viewer", 'MULTIPLY_ADD', point, (-viewer.w,) * 3, tuple(viewer.xyz))

@@ -13,7 +13,7 @@ from ..operators.common import current_tree, mesh_object
 from ..paint.canvas import canvas_of
 from ..stack.active import active_channel, active_layer
 from ..stack.read import (
-    is_adjustment, is_base, is_folder, is_linked, is_paintable, mask_of, rows, source_of, visible_rows)
+    is_adjustment, is_base, is_folder, is_linked, mask_of, rows, source_of, visible_rows)
 from .icons import icon
 from .layer_settings import draw_blending
 from .main import SidebarPanel, is_wide, width_in_units
@@ -339,10 +339,7 @@ def _draw_settings(layout, context, tree, layer):
     if source is None:
         settings.box().label(text="Linked to a layer that is gone", icon='ERROR')
     elif source.bl_idname == PaintSystemImageLayerNode.bl_idname:
-        # Open for a decal or a projection, which is placed there.
-        is_closed = is_paintable(source)
-        header, image = settings.panel(
-            "paint_system_image" if is_closed else "paint_system_placed_image", default_closed=is_closed)
+        header, image = settings.panel("paint_system_image", default_closed=True)
         header.label(text="Image", **icon("image"))
         if tree.nodes.active == layer:  # not its mask
             header.menu("PAINT_SYSTEM_MT_filters")
@@ -350,7 +347,24 @@ def _draw_settings(layout, context, tree, layer):
             source.draw_content(context, image.box().column())
     elif not is_folder(source):
         source.draw_content(context, settings.box())
+    if source is not None and source.has_mapping():
+        _draw_mapping(settings, context, source)
     _draw_mask(settings, context, tree, layer)
+
+
+def _draw_mapping(layout, context, layer):
+    # Open for a layer that does not follow a UV map, because that is where it is placed.
+    is_closed = layer.coordinates == 'UV'
+    header, body = layout.panel(
+        "paint_system_mapping" if is_closed else "paint_system_placement", default_closed=is_closed)
+    header.label(text="Mapping", **icon("transform"))
+    header.prop(layer, "coordinates", text="")
+    if body is None:
+        return
+    column = body.box().column()
+    layer.draw_mapping(context, column)
+    if hasattr(layer, "image") and layer.coordinates == 'UV' and layer.is_mapped():
+        column.label(text="Reset it to paint on the layer", icon='INFO')
 
 
 def _draw_mask(layout, context, tree, layer):

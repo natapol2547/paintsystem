@@ -3,6 +3,7 @@ from typing import Any, NamedTuple
 
 from ..nodes.base import PaintSystemBaseNode
 from ..nodes.common import BELOW, LAYER, MASK, RESULT, LayerNode
+from ..nodes.coordinates import HasCoordinates
 from ..nodes.folder import CONTENTS, PASS_THROUGH, PaintSystemFolderNode
 from ..nodes.linked_layer import PaintSystemLinkedLayerNode
 from ..nodes.tree import OUTPUT_IDNAME
@@ -34,8 +35,8 @@ def linked_node(socket):
 
 
 def is_paintable(node):
-    """Whether a layer or mask has an image that the brush can paint on, which only works along a UV map."""
-    return hasattr(node, "image") and getattr(node, "coordinates", 'UV') == 'UV'
+    """Whether a layer or mask has an image that the brush can paint on."""
+    return hasattr(node, "image") and (not isinstance(node, HasCoordinates) or node.follows_uv_map())
 
 
 def group_output(tree):

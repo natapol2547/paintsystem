@@ -12,7 +12,7 @@ from paint_system.ui import icons
 ops = bpy.ops.paint_system
 EVERY_PANEL = (
     "paint_system_brush", "paint_system_brush_advanced", "paint_system_palette",
-    "paint_system_color_history", "paint_system_image", "paint_system_mask")
+    "paint_system_color_history", "paint_system_image", "paint_system_mapping", "paint_system_mask")
 
 
 def tree():
@@ -259,13 +259,16 @@ def test_tree_without_a_group_output(cube):
     assert any("Solid Color" in line for line in layers())
 
 
+MAPPING = ["Location", "mapping_location", "Rotation", "mapping_rotation", "Scale", "mapping_scale"]
+
+
 def test_nodes_show_what_the_sidebar_shows(cube):
     ops.new_image_layer(name="Paint")
     ops.add_mask()
     painting = tree()
     image = active_layer(painting)
     blending = ["blend_mode", "clip", "lock_alpha", "lock", "opacity"]
-    assert draw_node(image) == [*blending, "image", "coordinates", "uv_map"]
+    assert draw_node(image) == [*blending, "image", "coordinates", "uv_map", *MAPPING]
     assert draw_node(mask_of(image)) == ["image", "uv_map", "invert"]
     blending.remove("lock_alpha")
 
@@ -289,9 +292,28 @@ def test_nodes_show_what_the_sidebar_shows(cube):
     assert "uv_map" in draw_node(image)
 
 
+def test_mapping_panel(cube):
+    ops.new_image_layer(name="Paint")
+    shown = layers()
+    assert shown.index("Image") < shown.index("Mapping") < shown.index("Mask")
+    assert "coordinates" in shown and "mapping_scale" not in shown  # closed, because it follows a UV map
+    shown = layers(open_panels=("paint_system_mapping",))
+    assert shown[shown.index("coordinates"):][:len(MAPPING) + 2] == ["coordinates", "uv_map", *MAPPING]
+    assert "Reset Mapping" not in shown
+    active_layer(tree()).mapping_scale = (2.0, 2.0, 2.0)
+    shown = layers(open_panels=("paint_system_mapping",))
+    assert "Reset Mapping" in shown and "Reset it to paint on the layer" in shown
+    ops.new_gradient_layer()
+    assert "mapping_scale" in layers()
+    for add in (ops.new_solid_color_layer, ops.new_folder):
+        add()
+        assert "Mapping" not in layers()
+    ops.new_gradient_layer(gradient='DISTANCE')
+    assert "Mapping" not in layers()
+
+
 def test_settings_of_a_placed_image(cube):
     ops.new_image_layer(name="Paint")
-    assert "coordinates" not in layers()  # in a closed panel
     layer = active_layer(tree())
     for coordinates, settings in (
             ('Projection', ["Set from View", "View from Projection"]), ('Decal', ["object", "Add Guide"]),
@@ -300,7 +322,7 @@ def test_settings_of_a_placed_image(cube):
         shown = layers()
         start = shown.index("coordinates") + 1
         assert shown[start:start + len(settings)] == settings
-        assert draw_node(layer)[-len(settings) - 1:] == ["coordinates", *settings]
+        assert draw_node(layer)[-len(settings) - 7:] == ["coordinates", *settings, *MAPPING]
     layer.object = cube
     layer.coordinates = 'Decal'
     assert "Select Guide" in layers()

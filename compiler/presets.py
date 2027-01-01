@@ -62,8 +62,7 @@ def gradient(kind):
 def texture(kind):
     plan = _GroupPlan(VECTOR)
     idname, output = _TEXTURE_NODES[kind]
-    mapping = plan.add("ShaderNodeMapping", {"Vector": plan.given(VECTOR)})
-    node = plan.add(idname, {"Vector": Output(mapping, "Vector")})
+    node = plan.add(idname, {"Vector": plan.given(VECTOR)})
     name = next(name for identifier, name, _description in TEXTURES if identifier == kind)
     return plan.group(name, plan.ramp(Output(node, output)) if output else LayerColor(Output(node, COLOR), 1.0))
 

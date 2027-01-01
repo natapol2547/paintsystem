@@ -19,7 +19,6 @@ class PaintSystemImageLayerNode(HasCoordinates, LayerNode, Node):
 
     def draw_content(self, context, layout):
         layout.template_ID(self, "image", new="image.new", open="image.open")
-        self.draw_coordinates(context, layout)
 
     def add_shader_nodes(self, plan, key, location):
         if self.image is None:

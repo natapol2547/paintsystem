@@ -3,7 +3,7 @@ import bpy
 from bpy.types import Operator
 
 from ..nodes import changes
-from ..nodes.coordinates import PLACED_BY_OBJECT
+from ..nodes.coordinates import MAPPING, PLACED_BY_OBJECT
 from ..stack import guides, view
 from ..stack.read import source_of
 from .common import current_layer, mesh_object
@@ -81,6 +81,24 @@ class PAINT_SYSTEM_OT_view_projection(PlacesLayer, Operator):
         return {'FINISHED'}
 
 
+class PAINT_SYSTEM_OT_reset_mapping(Operator):
+    """Undo the location, rotation and scale of the layer"""
+    bl_idname = "paint_system.reset_mapping"
+    bl_label = "Reset Mapping"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        return hasattr(_shown_layer(context), "mapping_scale")
+
+    def execute(self, context):
+        layer = _shown_layer(context)
+        with changes.grouped():
+            for name, default in MAPPING.items():
+                setattr(layer, name, default)
+        return {'FINISHED'}
+
+
 class PAINT_SYSTEM_OT_select_guide(Operator):
     """Select the object that places this layer, so you can move, turn and scale it"""
     bl_idname = "paint_system.select_guide"
@@ -107,5 +125,6 @@ classes = (
     PAINT_SYSTEM_OT_add_guide,
     PAINT_SYSTEM_OT_set_projection,
     PAINT_SYSTEM_OT_view_projection,
+    PAINT_SYSTEM_OT_reset_mapping,
     PAINT_SYSTEM_OT_select_guide,
 )
