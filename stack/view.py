@@ -44,19 +44,36 @@ def projection(view, obj, image_aspect):
     return view.matrix @ obj.matrix_world, to_image @ view.window
 
 
-def look_through(context, matrix, window):
-    """Move the 3D view to where a projection comes from."""
-    view = find_view(context)[0].region_3d
+def look_through(context, obj, matrix, window):
+    """Move the 3D view to where a projection comes from, and let it turn around the mesh from there."""
+    space, region = find_view(context)
+    view = space.region_3d
     location, rotation, _scale = matrix.inverted_safe().decompose()
-    view.view_perspective = 'PERSP' if window[3][2] else 'ORTHO'
-    view.view_matrix = Matrix.LocRotScale(location, rotation, None).inverted()
+    forward = rotation @ Vector((0.0, 0.0, -1.0))
+    distance = (obj.matrix_world @ _center(obj) - location).dot(forward)
+    view.view_rotation = rotation
+    if window[3][2]:
+        view.view_perspective = 'PERSP'
+        view.view_distance = distance if distance > 0.0 else view.view_distance
+        view.view_location = location + forward * view.view_distance
+    else:
+        # An orthographic view has no place of its own. Its zoom is the distance: with a sensor of 36 mm, the
+        # longer side of the region shows 2 * 36 / lens of it. Here the image fills the view as far as it fits.
+        pixel = max(1.0 / window[0][0] / region.width, 1.0 / window[1][1] / region.height)
+        view.view_perspective = 'ORTHO'
+        view.view_distance = pixel * max(region.width, region.height) * space.lens / 72.0
+        view.view_location = location + forward * distance
+
+
+def _center(obj):
+    return sum((Vector(corner) for corner in obj.bound_box), Vector()) / 8.0
 
 
 def surface_point(view, obj):
     """The place on a mesh in the middle of a view. If the view misses it, the one toward its center."""
     to_object = obj.matrix_world.inverted_safe()
     to_scene = view.matrix.inverted_safe()
-    center = sum((Vector(corner) for corner in obj.bound_box), Vector()) / 8.0
+    center = _center(obj)
     eye = to_object @ to_scene.translation
     forward = to_object.to_3x3() @ to_scene.to_3x3() @ Vector((0.0, 0.0, -1.0))
     for direction in (forward, center - eye):

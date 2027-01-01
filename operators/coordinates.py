@@ -75,9 +75,9 @@ class PAINT_SYSTEM_OT_view_projection(PlacesLayer, Operator):
     bl_options = {'REGISTER'}
 
     def execute(self, context):
-        layer = _shown_layer(context)
-        matrix, window = layer.projection()
-        view.look_through(context, matrix @ mesh_object(context).matrix_world.inverted_safe(), window)
+        obj = mesh_object(context)
+        matrix, window = _shown_layer(context).projection()
+        view.look_through(context, obj, matrix @ obj.matrix_world.inverted_safe(), window)
         return {'FINISHED'}
 
 

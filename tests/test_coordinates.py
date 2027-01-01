@@ -135,8 +135,13 @@ def test_look_from_the_projection(plane, camera, tmp_path, kind):
     view = find_view(bpy.context)[0].region_3d
     assert view.view_perspective == kind
     assert view.view_rotation.rotation_difference(camera.matrix_world.to_quaternion()).angle < 0.001
-    eye = view.view_location + view.view_rotation @ Vector((0.0, 0.0, view.view_distance))
-    assert tuple(eye) == pytest.approx(tuple(camera.location), abs=0.001)
+    # The view looks along the same line, and turns around the place on it that is closest to the mesh.
+    to_view = view.view_rotation.to_matrix().inverted()
+    offset = to_view @ (view.view_location - camera.location)
+    assert tuple(offset.xy) == pytest.approx((0.0, 0.0), abs=0.001)
+    assert (to_view @ (plane.location - view.view_location)).z == pytest.approx(0.0, abs=0.001)
+    if kind == 'PERSP':
+        assert -offset.z == pytest.approx(view.view_distance, abs=0.001)
 
 
 def test_decal(plane, camera, tmp_path):
