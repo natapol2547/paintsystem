@@ -4,8 +4,10 @@ from typing import NamedTuple
 
 import bpy
 
+from ..compiler.apply import apply
 from ..material import find
 from ..nodes.channel import alpha_socket
+from ..nodes.plan import GROUP_INPUT, GROUP_OUTPUT
 from ..stack import images
 from ..stack.read import is_data
 
@@ -20,12 +22,17 @@ class Target(NamedTuple):
     uv_map: str
 
 
+def meshes_with(materials):
+    """Every mesh in a scene that shows one of the materials."""
+    return [
+        obj for obj in bpy.data.objects
+        if obj.type == 'MESH' and obj.users_scene
+        and any(slot.material in materials for slot in obj.material_slots if slot.material is not None)]
+
+
 def target(materials, uv_map):
     """Every mesh that shows one of the materials and has the UV map."""
-    objects = [
-        obj for obj in bpy.data.objects
-        if obj.type == 'MESH' and obj.users_scene and uv_map in obj.data.uv_layers
-        and any(slot.material in materials for slot in obj.material_slots if slot.material is not None)]
+    objects = [obj for obj in meshes_with(materials) if uv_map in obj.data.uv_layers]
     if not objects:
         raise ValueError(f'No mesh with this material has a UV map called "{uv_map}"')
     return Target(objects, materials, uv_map)
@@ -45,6 +52,46 @@ def render_channel(material, channel, size, target):
         bpy.data.images.remove(image)
         raise
     return image
+
+
+def render_output(material, plan, output, size, target):
+    """A new image of what one output of a plan for the shader group of a material looks like.
+
+    It has more than 8 bits, and linear colors.
+    """
+    image = bpy.data.images.new("Paint System Picture", *size, alpha=True, float_buffer=True, is_data=True)
+    try:
+        with _unsaved_strokes(), _material_with(material, plan, output) as (copy, socket):
+            _render_socket(copy, socket, image, target)
+    except RuntimeError:
+        bpy.data.images.remove(image)
+        raise
+    return image
+
+
+@contextmanager
+def _material_with(material, plan, output):
+    """A temporary copy of a material with one more group node, and the socket of that node that shows the output."""
+    part = plan.part(GROUP_INPUT, output.node)
+    part.sockets = [socket for socket in part.sockets if socket.in_out == 'INPUT']
+    part.add_socket("picture", "Picture", 'OUTPUT', "NodeSocketColor")
+    part.add_node(GROUP_OUTPUT, "NodeGroupOutput", inputs={"picture": output})
+    copy = material.copy()
+    shader_group = bpy.data.node_groups.new("Paint System Picture", "ShaderNodeTree")
+    try:
+        apply(part, shader_group)
+        original = find.group_node(copy)
+        node = copy.node_tree.nodes.new("ShaderNodeGroup")
+        node.node_tree = shader_group
+        for socket in node.inputs:
+            source = original.inputs[socket.name]
+            socket.default_value = source.default_value
+            for link in source.links:
+                copy.node_tree.links.new(link.from_socket, socket)
+        yield copy, node.outputs["Picture"]
+    finally:
+        bpy.data.materials.remove(copy)
+        bpy.data.node_groups.remove(shader_group)
 
 
 @contextmanager
