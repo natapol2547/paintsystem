@@ -281,6 +281,9 @@ def test_nodes_show_what_the_sidebar_shows(cube):
     assert draw_node(image) == shown
     image.show_mapping = True
     assert draw_node(image) == [*shown, "uv_map", *MAPPING]
+    image.coordinates = 'Decal'
+    assert "interpolation" in draw_node(image) and "extension" not in draw_node(image)
+    image.coordinates = 'UV'
     assert draw_node(mask_of(image)) == ["image", "uv_map", "invert"]
     blending.remove("lock_alpha")
 

@@ -23,6 +23,7 @@ COORDINATES = [
     ('Projection', "Projection", "Throw it onto the surface from a view, like a projector"),
 ]
 PLACED_BY_OBJECT = {'Object', 'Normal', 'Decal'}
+ENDS_AT_IMAGE = {'Decal', 'Projection'}
 MAPPING = {"mapping_location": (0.0,) * 3, "mapping_rotation": (0.0,) * 3, "mapping_scale": (1.0,) * 3}
 GRAZING = 0.1  # a projection fades out on faces that it only grazes, up to this cosine of the angle
 

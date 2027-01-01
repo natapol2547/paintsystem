@@ -4,7 +4,7 @@ from bpy.types import Node
 
 from .changes import notify_owner
 from .common import LayerNode, choices_of
-from .coordinates import HasCoordinates, add_mask
+from .coordinates import ENDS_AT_IMAGE, HasCoordinates, add_mask
 from .plan import LayerColor, Output, add_image
 
 
@@ -27,7 +27,8 @@ class PaintSystemImageLayerNode(HasCoordinates, LayerNode, Node):
         layout.template_ID(self, "image", new="image.new", open="image.open")
         row = layout.row(align=True)
         row.prop(self, "interpolation", text="")
-        row.prop(self, "extension", text="")
+        if self.coordinates not in ENDS_AT_IMAGE:
+            row.prop(self, "extension", text="")
 
     def add_shader_nodes(self, plan, key, location):
         if self.image is None:
