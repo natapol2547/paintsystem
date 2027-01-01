@@ -136,3 +136,10 @@ def draw(cls, width=300, open_panels=()):
             if isinstance(getattr(cls, name, None), FunctionType):
                 getattr(panel, name)(context)
     return record
+
+
+def draw_node(node):
+    """Draw what is on a node and return the texts it shows."""
+    record = []
+    type(node).draw_buttons(node, bpy.context, Layout(record, set()))
+    return record

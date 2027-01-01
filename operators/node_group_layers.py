@@ -84,10 +84,10 @@ class PAINT_SYSTEM_OT_select_guide(Operator):
 
     @classmethod
     def poll(cls, context):
-        return _guide_of(current_layer(context)) is not None
+        return _guide(context) is not None
 
     def execute(self, context):
-        guide = _guide_of(current_layer(context))
+        guide = _guide(context)
         guides.show(guide, context.object)
         if context.mode != 'OBJECT':
             bpy.ops.object.mode_set(mode='OBJECT')
@@ -98,7 +98,9 @@ class PAINT_SYSTEM_OT_select_guide(Operator):
         return {'FINISHED'}
 
 
-def _guide_of(layer):
+def _guide(context):
+    """Of the node that the button is on, or else of the active layer."""
+    layer = getattr(context, "node", None) or current_layer(context)
     return getattr(source_of(layer), "object", None) if layer is not None else None
 
 

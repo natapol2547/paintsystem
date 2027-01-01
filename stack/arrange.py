@@ -5,10 +5,14 @@ from .read import channel_outputs, is_folder, layers, mask_of
 
 COLUMN = 280.0
 ROW = 420.0
+STACK = 900.0  # a layer with a texture is about this tall
+MASK = 200.0
 
 
 def arrange(tree):
-    """Each stack runs left to right, bottom layer first. A folder's contents are in a row below it.
+    """Each stack runs left to right, bottom layer first, with the masks above it.
+
+    A folder's contents are in a row below it, and end where the folder is, so they do not cover tall layers.
 
     Layers that are only shown by linked ones are on the left.
     """
@@ -17,7 +21,7 @@ def arrange(tree):
     for channel in channel_outputs(tree):
         width, height = _place(channel.inputs[RESULT], 0.0, y, seen)
         channel.location = (width, y)
-        y -= height + ROW
+        y -= height + STACK
     beside = [node for node in tree.nodes if node.name not in seen and _feeds_linked_layers(node)]
     for index, node in enumerate(beside, start=1):
         node.location = (-COLUMN * index, 0.0)
@@ -43,6 +47,6 @@ def _place(slot, x, y, seen):
         mask = mask_of(layer)
         if mask is not None and mask.name not in seen:
             seen.add(mask.name)
-            mask.location = (x - COLUMN * 0.2, y - ROW * 0.6)
+            mask.location = (x, y + MASK)
         x += COLUMN
     return x, height

@@ -2,6 +2,7 @@ from bpy.types import Panel, UIList
 
 from ..bake.outdated import is_outdated
 from ..material import find, preview
+from ..nodes.common import draw_image
 from ..nodes.image_layer import PaintSystemImageLayerNode
 from ..nodes.node_group_layer import PaintSystemNodeGroupLayerNode
 from ..nodes.solid_color_layer import PaintSystemSolidColorLayerNode
@@ -10,6 +11,7 @@ from ..paint.canvas import canvas_of
 from ..stack.active import active_channel, active_layer
 from ..stack.read import is_adjustment, is_base, is_folder, is_linked, mask_of, rows, source_of, visible_rows
 from .icons import icon
+from .layer_settings import draw_blending
 from .main import SidebarPanel, width_in_units
 from .menus import channel_icon
 from .thumbnails import thumbnail
@@ -233,8 +235,10 @@ class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
         _draw_image_limit(layout, tree)
         layer = active_layer(tree)
         box = layout.box()
-        if layer is not None:
-            _draw_blending(box.box(), context, layer)
+        if layer is not None and is_base(layer):
+            _draw_base_note(box.box(), context)
+        elif layer is not None:
+            draw_blending(box.box(), layer, size=BUTTON)
         row = box.row()
         layers = row.column()
         layers.scale_y = ROW
@@ -299,33 +303,14 @@ def _draw_image_limit(layout, tree):
     warning.label(text="Merge or bake some layers", icon='BLANK1')
 
 
-def _draw_blending(layout, context, layer):
-    """Blend mode, clip and locks, with the opacity below them."""
+def _draw_base_note(layout, context):
+    """What the Base layer is, as tall as the blending of other layers."""
     column = layout.column()
-    column.scale_y = BUTTON
-    if is_base(layer):
-        column.scale_y *= 2.0
-        if context.mode == 'PAINT_TEXTURE' and canvas_of(context.object.active_material).image is not None:
-            column.label(text="Strokes change the original image", icon='ERROR')
-        else:
-            column.label(text="From the material", icon='MATERIAL')
-        return
-    row = column.row()
-    blend_mode = row.row()
-    blend_mode.enabled = not layer.lock
-    blend_mode.prop(layer, "blend_mode", text="")
-    buttons = row.row(align=True)
-    buttons.scale_x = BUTTON
-    toggles = buttons.row(align=True)
-    toggles.enabled = not layer.lock
-    toggles.prop(layer, "clip", text="", **icon("clip"))
-    source = source_of(layer)
-    if source is not None and source.bl_idname == PaintSystemImageLayerNode.bl_idname:
-        toggles.prop(source, "lock_alpha", text="", **icon("alpha_lock"))
-    buttons.row(align=True).prop(layer, "lock", text="", **icon("lock"))  # in a row, or it gets wider than the others
-    opacity = column.row()
-    opacity.enabled = not layer.lock
-    opacity.prop(layer, "opacity", slider=True)
+    column.scale_y = 2.0 * BUTTON
+    if context.mode == 'PAINT_TEXTURE' and canvas_of(context.object.active_material).image is not None:
+        column.label(text="Strokes change the original image", icon='ERROR')
+    else:
+        column.label(text="From the material", icon='MATERIAL')
 
 
 def _draw_side_buttons(column):
@@ -360,9 +345,9 @@ def _draw_settings(layout, context, tree, layer):
         if tree.nodes.active == layer:  # not its mask
             header.menu("PAINT_SYSTEM_MT_filters")
         if image is not None:
-            _draw_image(image, context, source)
+            source.draw_content(context, image.box().column())
     elif not is_folder(source):
-        source.draw_settings(context, settings.box())
+        source.draw_content(context, settings.box())
     _draw_mask(settings, context, tree, layer)
 
 
@@ -378,12 +363,6 @@ def _draw_strength(layout, material, channel_name):
             row = column.row()
             row.enabled = not socket.is_linked
             row.prop(socket, "default_value", text=socket.name)
-
-
-def _draw_image(layout, context, node):
-    column = layout.box().column()
-    column.template_ID(node, "image", new="image.new", open="image.open")
-    column.prop_search(node, "uv_map", context.object.data, "uv_layers", icon='GROUP_UVS')
 
 
 def _draw_mask(layout, context, tree, layer):
@@ -403,7 +382,7 @@ def _draw_mask(layout, context, tree, layer):
     if tree.nodes.active == mask:
         header.menu("PAINT_SYSTEM_MT_filters", text="", icon='FILTER')
     if body is not None:
-        _draw_image(body, context, mask)
+        draw_image(mask, context, body.box().column())
         row = body.row(align=True)
         row.prop(mask, "invert", toggle=True)
         row.operator("paint_system.remove_mask", text="Remove", icon='X')

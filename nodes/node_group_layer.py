@@ -8,7 +8,7 @@ from bpy.props import EnumProperty, PointerProperty, StringProperty
 from bpy.types import Node
 
 from .changes import notify_owner
-from .common import LayerNode
+from .common import LayerNode, draw_uv_map
 from .plan import LayerColor, Output
 
 COLOR = "Color"
@@ -33,7 +33,6 @@ class PaintSystemNodeGroupLayerNode(LayerNode, Node):
     """A layer made by a shader node group"""
     bl_idname = "PaintSystemNodeGroupLayerNode"
     bl_label = "Node Group"
-    bl_width_default = 220.0
 
     node_group: PointerProperty(
         name="Node Group", type=bpy.types.NodeTree, poll=_is_shader_group, update=notify_owner)
@@ -53,14 +52,11 @@ class PaintSystemNodeGroupLayerNode(LayerNode, Node):
             column = layout.column(align=True)
             column.prop(self, "coordinates", text="")
             if self.coordinates == 'UV':
-                column.prop(self, "uv_map", text="", icon='GROUP_UVS')
+                draw_uv_map(self, context, column)
             elif self.coordinates == 'Object':
                 row = column.row(align=True)
                 row.prop(self, "object", text="")
                 row.operator("paint_system.select_guide", text="", icon='RESTRICT_SELECT_OFF')
-
-    def draw_settings(self, context, layout):
-        self.draw_content(context, layout)
         for node in shown_nodes(self.node_group):
             layout.column().template_node_inputs(node)
 

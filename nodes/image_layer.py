@@ -2,7 +2,7 @@ import bpy
 from bpy.props import BoolProperty, PointerProperty, StringProperty
 from bpy.types import Node
 
-from .common import LayerNode
+from .common import LayerNode, draw_image
 from .changes import notify_owner
 from .plan import LayerColor, Output, add_image
 
@@ -11,7 +11,6 @@ class PaintSystemImageLayerNode(LayerNode, Node):
     """A layer to paint on"""
     bl_idname = "PaintSystemImageLayerNode"
     bl_label = "Image"
-    bl_width_default = 220.0
 
     image: PointerProperty(name="Image", type=bpy.types.Image, update=notify_owner)
     uv_map: StringProperty(
@@ -20,8 +19,7 @@ class PaintSystemImageLayerNode(LayerNode, Node):
         name="Lock Alpha", description="Paint only where the layer already has paint", update=notify_owner)
 
     def draw_content(self, context, layout):
-        layout.template_ID(self, "image", new="image.new", open="image.open")
-        layout.prop(self, "uv_map", icon='GROUP_UVS')
+        draw_image(self, context, layout)
 
     def add_shader_nodes(self, plan, key, location):
         if self.image is None:

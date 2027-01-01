@@ -19,6 +19,20 @@ def blend_modes():
     ]
 
 
+def draw_image(node, context, layout):
+    """Draw the image of a layer or mask, and the UV map it follows."""
+    layout.template_ID(node, "image", new="image.new", open="image.open")
+    draw_uv_map(node, context, layout)
+
+
+def draw_uv_map(node, context, layout):
+    obj = context.object
+    if obj is not None and obj.type == 'MESH':
+        layout.prop_search(node, "uv_map", obj.data, "uv_layers", icon='GROUP_UVS')
+    else:
+        layout.prop(node, "uv_map", icon='GROUP_UVS')
+
+
 class PaintSystemNode:
     """Mixin for every node that belongs in a Paint System tree."""
 
@@ -29,6 +43,7 @@ class PaintSystemNode:
 
 class LayerNode(PaintSystemNode):
     """Mixin for nodes that appear as a layer in the stack."""
+    bl_width_default = 220.0
 
     blend_mode: EnumProperty(name="Blend Mode", items=blend_modes(), default='MIX', update=notify_owner)
     opacity: FloatProperty(
@@ -49,11 +64,8 @@ class LayerNode(PaintSystemNode):
             self.outputs.new(PaintSystemLayerSocket.bl_idname, LAYER)
 
     def draw_buttons(self, context, layout):
-        self.draw_content(context, layout)
-        column = layout.column(align=True)
-        column.prop(self, "blend_mode", text="")
-        column.prop(self, "opacity")
-        layout.prop(self, "clip", text="Clip")
+        from ..ui.layer_settings import draw_node  # imports the nodes itself
+        draw_node(layout, context, self)
 
     def is_adjustment(self):
         """Whether the layer changes the color below it instead of having its own."""
@@ -61,10 +73,6 @@ class LayerNode(PaintSystemNode):
 
     def draw_content(self, context, layout):
         """Draw the settings that only this layer type has."""
-
-    def draw_settings(self, context, layout):
-        """Draw them in the sidebar, which has room for more than the node."""
-        self.draw_content(context, layout)
 
     def add_shader_nodes(self, plan, key, location):
         """Add this layer's own nodes to the plan, named under `key`.

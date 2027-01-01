@@ -3,7 +3,7 @@ from bpy.props import BoolProperty, PointerProperty, StringProperty
 from bpy.types import Node
 
 from .changes import notify_owner
-from .common import MASK, PaintSystemNode
+from .common import MASK, PaintSystemNode, draw_image
 from .plan import Output, add_image
 from .sockets import PaintSystemMaskSocket
 
@@ -23,8 +23,7 @@ class PaintSystemImageMaskNode(PaintSystemNode, Node):
         self.outputs.new(PaintSystemMaskSocket.bl_idname, MASK)
 
     def draw_buttons(self, context, layout):
-        layout.template_ID(self, "image", new="image.new", open="image.open")
-        layout.prop(self, "uv_map", icon='GROUP_UVS')
+        draw_image(self, context, layout)
         layout.prop(self, "invert")
 
     def add_shader_nodes(self, plan, key, location):

@@ -1,12 +1,12 @@
 import bpy
 import pytest
-from layout import draw
+from layout import draw, draw_node
 
 from paint_system.material import find, setup
 from paint_system.nodes import changes
 from paint_system.stack import images
 from paint_system.stack.active import active_channel, active_layer, select
-from paint_system.stack.read import rows
+from paint_system.stack.read import mask_of, rows
 from paint_system.ui import icons
 
 ops = bpy.ops.paint_system
@@ -249,3 +249,26 @@ def test_tree_without_a_channel(cube):
     ops.add_channel(name="Color")
     ops.new_solid_color_layer()
     assert any("Solid Color" in line for line in layers())
+
+
+def test_nodes_show_what_the_sidebar_shows(cube):
+    ops.new_image_layer(name="Paint")
+    ops.add_mask()
+    painting = tree()
+    image = active_layer(painting)
+    blending = ["blend_mode", "clip", "lock_alpha", "lock", "opacity"]
+    assert draw_node(image) == [*blending, "image", "uv_map"]
+    assert draw_node(mask_of(image)) == ["image", "uv_map", "invert"]
+    blending.remove("lock_alpha")
+
+    ops.new_solid_color_layer()
+    assert draw_node(active_layer(painting)) == [*blending, "color"]
+    ops.new_adjustment_layer(adjustment='GAMMA')
+    assert draw_node(active_layer(painting)) == [*blending, "adjustment", "gamma"]
+    ops.new_gradient_layer()
+    shown = draw_node(active_layer(painting))
+    assert shown[:4] == blending and {"node_group", "coordinates", "object"} <= set(shown)
+    ops.new_folder()
+    assert draw_node(active_layer(painting)) == blending
+    bpy.context.view_layer.objects.active = None
+    assert "uv_map" in draw_node(image)
