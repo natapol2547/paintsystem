@@ -14,7 +14,7 @@ from ..material import find
 from ..nodes import changes
 from ..nodes.tree import is_paint_system_tree
 from ..stack.read import is_filter
-from . import passes, result
+from . import borders, passes, result
 
 PAUSE = 0.4  # seconds without a change before the full size is made
 PAUSE_BEFORE_BAKE = 1.0
@@ -60,7 +60,9 @@ def warning(layer):
     if filter is None:
         return ""
     if layer.result.painted_since or layer.result.fingerprint != filter.fingerprint:
-        return "Slow to bake, so press Update" if layer.result.auto_update else "The layers below changed"
+        if not layer.result.auto_update:
+            return "The layers below changed"
+        return "" if layer.id_data.session_uid in _unread else "Slow to bake, so press Update"
     return "Not updated with the camera" if result.follows_camera(filter) else ""
 
 
@@ -140,9 +142,8 @@ def _work(finish=False):
         _changed = now
     if not _jobs:
         return None
-    obstacle = _bake_obstacle()
     if not finish:
-        _make_previews(filters, can_bake=not obstacle)
+        _make_previews(filters)
         if stroke:
             return max(0.02, 1.5 * (time.perf_counter() - now))
     for filter in filters:
@@ -150,7 +151,8 @@ def _work(finish=False):
         if job is None:
             continue
         seconds = result.bake_seconds(filter)
-        if obstacle and seconds != 0.0:
+        obstacle = _obstacle(filter, seconds)
+        if obstacle:
             job.obstacle = obstacle
             continue
         delay = _make_in_full(filter, job, seconds, finish, is_moving=bool(modal & _MOVES))
@@ -178,11 +180,11 @@ def _make_in_full(filter, job, seconds, finish, is_moving):
     return None
 
 
-def _bake_obstacle():
-    """Why Cycles can't bake now, or an empty string."""
-    if "cycles" not in bpy.context.preferences.addons:
-        return "Turn on the Cycles add-on"
-    return "Leave Edit Mode to update this" if bpy.context.mode == 'EDIT_MESH' else ""
+def _obstacle(filter, seconds):
+    """Why a filter can't be made now, or an empty string. `seconds` is how long it has to bake."""
+    if bpy.context.mode == 'EDIT_MESH' and (seconds != 0.0 or result.waits_for_mesh(filter)):
+        return "Leave Edit Mode to update this"
+    return "Turn on the Cycles add-on" if seconds != 0.0 and "cycles" not in bpy.context.preferences.addons else ""
 
 
 def _read_changes():
@@ -238,24 +240,27 @@ def _everything_used(filters):
     return found
 
 
-def _make_previews(filters, can_bake):
+def _make_previews(filters):
     for filter in filters:
         key = _key(filter.layer)
         job = _jobs.get(key)
         if job is None or job.is_previewed:
             continue
         job.is_previewed = True
-        if not can_bake and result.bake_seconds(filter) != 0.0:
+        if _obstacle(filter, result.bake_seconds(filter)):
             continue  # a small picture would stay for too long
         largest = max(filter.size)
         side = min(_sides.get(key, 512), largest)
         size = tuple(max(round(length * side / largest), 1) for length in filter.size)
+        is_ready = result.has_seam_map(filter)
         started = time.perf_counter()
         is_made = _make(filter, size, bakes=False)
         seconds = time.perf_counter() - started
         if is_made and size == filter.size and result.bake_seconds(filter) == 0.0:
             _remember(filter)
             del _jobs[key]
+        if not is_ready:
+            continue  # the next preview won't have to make the seam map
         # Half the side takes about a quarter of the time.
         if seconds > 2.0 * PREVIEW_TIME:
             _sides[key] = max(side // 2, SMALLEST_PREVIEW)
@@ -333,6 +338,9 @@ def _on_update(_scene, depsgraph):
         if is_filter(node) and node.result.image is not None}
     updated = {update.id.original for update in depsgraph.updates}
     uids = {block.session_uid for block in updated} - results
+    for update in depsgraph.updates:
+        if update.is_updated_geometry:
+            uids |= _on_mesh_change(update.id.original)
     trees = {uid for uid, uses in _uses.items() if uses & uids}
     if not trees:
         return
@@ -347,10 +355,20 @@ def _on_update(_scene, depsgraph):
     _start()
 
 
+def _on_mesh_change(block):
+    """Returns the materials that can look different, as session_uids."""
+    if isinstance(block, bpy.types.Mesh):
+        borders.forget(block)
+    if isinstance(block, bpy.types.Object) and block.type == 'MESH':
+        return {slot.material.session_uid for slot in block.material_slots if slot.material is not None}
+    return set()
+
+
 @persistent
 def _on_undo(*_args):
     global _undone
     _undone = True
+    borders.clear()
     _start()
 
 

@@ -1,12 +1,13 @@
 """Draws into textures on the graphics card: one shader for every pixel of a picture."""
 import gpu
 import numpy as np
-from gpu.types import GPUBatch, GPUFrameBuffer, GPUShaderCreateInfo, GPUTexture, GPUVertBuf, GPUVertFormat
+from gpu.types import (
+    GPUBatch, GPUFrameBuffer, GPUShaderCreateInfo, GPUStageInterfaceInfo, GPUTexture, GPUVertBuf, GPUVertFormat)
 
-VERTEX = "void main() { gl_Position = vec4(corner, 0.0, 1.0); }"
+VERTEX = "void main() { gl_Position = vec4(place, 0.0, 1.0); number = value; }"
 
 _shaders = {}
-_triangle = None
+_everywhere = None
 
 
 def texture(pixels):
@@ -15,20 +16,34 @@ def texture(pixels):
     return GPUTexture((width, height), format='RGBA32F', data=gpu.types.Buffer('FLOAT', pixels.size, pixels.ravel()))
 
 
-def draw(source, size, textures, **constants):
-    """Run a fragment shader, which writes to `result`, for every pixel of a new texture."""
-    target = GPUTexture(size, format='RGBA16F')
+def triangles(places):
+    """Triangles to draw. Places go from 0 to 1."""
+    return _batch('TRIS', places, np.zeros(len(places)))
+
+
+def lines(places, numbers):
+    """Lines to draw, each with its own `number` in the shader. Places go from 0 to 1."""
+    return _batch('LINES', places, numbers)
+
+
+def draw(source, size, textures, *, shapes=None, blend='NONE', format='RGBA16F', **constants):
+    """Run a fragment shader, which writes to `result`, for every pixel of a new texture, or only those of shapes."""
+    target = GPUTexture(size, format=format)
     program = _shader(source, tuple(textures), tuple((_type(value), name) for name, value in constants.items()))
-    with GPUFrameBuffer(color_slots=target).bind():
+    framebuffer = GPUFrameBuffer(color_slots=target)
+    with framebuffer.bind():
         gpu.state.viewport_set(0, 0, *size)
-        gpu.state.blend_set('NONE')
+        gpu.state.blend_set(blend)
+        if shapes is not None:
+            framebuffer.clear(color=(0.0,) * 4)
         program.bind()
         # Backwards, because Blender 5.3 on OpenGL gives the first sampler the texture that is bound last.
         for name, image in reversed(textures.items()):
             program.uniform_sampler(name, image)
         for name, value in constants.items():
             program.uniform_float(name, value)
-        _full_triangle().draw(program)
+        (shapes or _whole_picture()).draw(program)
+        gpu.state.blend_set('NONE')
     return target
 
 
@@ -41,9 +56,20 @@ def read(image):
 
 def clear():
     """Forget the shaders, which belong to the window they were made in."""
-    global _triangle
+    global _everywhere
     _shaders.clear()
-    _triangle = None
+    _everywhere = None
+
+
+def _batch(kind, places, numbers):
+    count, corners = places.shape[:2]
+    layout = GPUVertFormat()
+    layout.attr_add(id="place", comp_type='F32', len=2, fetch_mode='FLOAT')
+    layout.attr_add(id="value", comp_type='F32', len=1, fetch_mode='FLOAT')
+    points = GPUVertBuf(len=count * corners, format=layout)
+    points.attr_fill(id="place", data=(places.reshape(-1, 2) * 2.0 - 1.0).astype(np.float32))
+    points.attr_fill(id="value", data=np.repeat(numbers, corners).astype(np.float32))
+    return GPUBatch(type=kind, buf=points)
 
 
 def _type(value):
@@ -58,7 +84,11 @@ def _shader(source, samplers, constants):
             info.push_constant(kind, name)
         for slot, name in enumerate(samplers):
             info.sampler(slot, 'FLOAT_2D', name)
-        info.vertex_in(0, 'VEC2', "corner")
+        between = GPUStageInterfaceInfo("between")
+        between.flat('FLOAT', "number")
+        info.vertex_in(0, 'VEC2', "place")
+        info.vertex_in(1, 'FLOAT', "value")
+        info.vertex_out(between)
         info.fragment_out(0, 'VEC4', "result")
         info.vertex_source(VERTEX)
         info.fragment_source(source)
@@ -66,13 +96,9 @@ def _shader(source, samplers, constants):
     return _shaders[key]
 
 
-def _full_triangle():
+def _whole_picture():
     """A triangle that is larger than the picture, so that it covers all of it."""
-    global _triangle
-    if _triangle is None:
-        layout = GPUVertFormat()
-        layout.attr_add(id="corner", comp_type='F32', len=2, fetch_mode='FLOAT')
-        corners = GPUVertBuf(len=3, format=layout)
-        corners.attr_fill(id="corner", data=[(-1, -1), (3, -1), (-1, 3)])
-        _triangle = GPUBatch(type='TRIS', buf=corners)
-    return _triangle
+    global _everywhere
+    if _everywhere is None:
+        _everywhere = triangles(np.array([[(0.0, 0.0), (2.0, 0.0), (0.0, 2.0)]]))
+    return _everywhere

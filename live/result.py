@@ -5,6 +5,7 @@ from time import perf_counter
 from typing import Any, NamedTuple
 
 import bpy
+import numpy as np
 
 from ..bake.render import meshes_with, render_output, target
 from ..compiler.build import Filtered, plan_filters
@@ -16,7 +17,7 @@ from ..nodes.filter_layer import SETTINGS
 from ..nodes.plan import LayerColor, Output
 from ..stack import images
 from ..stack.read import is_data
-from . import filters, flatten, passes
+from . import borders, filters, flatten, passes, seams
 
 DEFAULT_SIZE = (2048, 2048)  # without an image to go by
 
@@ -33,6 +34,7 @@ class Filter(NamedTuple):
     size: tuple
     fingerprint: str
     uses: set  # the images, objects and node groups in the layers below
+    islands: str  # a fingerprint of the UV map
 
 
 class _Picture(NamedTuple):
@@ -44,6 +46,7 @@ class _Picture(NamedTuple):
 
 
 _pictures = {}  # by tree and output
+_seam_maps = {}  # by tree, UV map and size, with the fingerprint of the islands
 
 
 def read(channel):
@@ -62,10 +65,14 @@ def read(channel):
         uses = data_blocks(plan)
         uv_maps = _uv_maps(layer.result.uv_map, meshes)
         size = sizes[layer.result.image] = _full_size(layer, plan, uses, uv_maps, sizes)
+        islands = _fingerprint([
+            (borders.fingerprint(mesh, _uv_map_of(mesh, layer.result.uv_map)), _slots(mesh, materials))
+            for mesh in meshes])
         settings = [layer.filter, *(getattr(layer, setting) for setting in SETTINGS[layer.filter])]
         found.append(Filter(
             layer, channel, material, meshes, stack, color, uv_maps, size,
-            _fingerprint(plan, tuple(color), settings, layer.result.uv_map, size, _places(uses, meshes)), uses))
+            _fingerprint(plan, tuple(color), settings, layer.result.uv_map, size, islands, _places(uses, meshes)),
+            uses, islands))
     return found
 
 
@@ -81,7 +88,7 @@ def make(filter, size, bakes):
             return False
         pictures[output] = flatten.Picture(picture.texture)
     below = flatten.flatten(filter.stack.plan, filter.color, filter.uv_maps, size, pictures)
-    made = filters.apply(filter.layer, below, size[0] / filter.size[0], is_data(filter.channel))
+    made = filters.apply(filter.layer, below, size[0] / filter.size[0], is_data(filter.channel), _seam_map(filter))
     _store(filter, size, filters.stored(made, is_data(filter.channel)))
     return True
 
@@ -97,6 +104,11 @@ def bake_seconds(filter):
         if picture.fingerprint != _picture_fingerprint(filter, output):
             seconds += picture.seconds
     return seconds
+
+
+def waits_for_mesh(filter):
+    """Whether a UV map has to be read that is being edited."""
+    return not has_seam_map(filter) and any(mesh.data.is_editmode for mesh in filter.meshes)
 
 
 def follows_camera(filter):
@@ -119,6 +131,8 @@ def forget_painted(painted):
 
 def clear():
     _pictures.clear()
+    _seam_maps.clear()
+    borders.clear()
 
 
 def _plan_below(stack, color):
@@ -165,6 +179,34 @@ def _full_size(layer, plan, uses, uv_maps, sizes):
     found = {image: size for image, size in found.items() if all(size)}
     along = [found[image] for image in flatten.images_along(plan, uv_maps) if image in found]
     return max(along or [DEFAULT_SIZE, *found.values()], key=lambda size: size[0] * size[1])
+
+
+def _seam_map(filter):
+    """Where the surface goes on behind the seams. One in full size also does for the previews."""
+    if not has_seam_map(filter):
+        materials = find.materials_using(filter.channel.id_data)
+        name = filter.layer.result.uv_map
+        found = [
+            borders.find(mesh, _uv_map_of(mesh, name), _slots(mesh, materials), filter.size) for mesh in filter.meshes]
+        islands = borders.Islands(*map(np.concatenate, zip(borders.NOTHING, *found)))
+        _seam_maps[_seam_key(filter)] = filter.islands, seams.draw(islands, filter.size)
+    return _seam_maps[_seam_key(filter)][1]
+
+
+def has_seam_map(filter):
+    return _seam_maps.get(_seam_key(filter), ("",))[0] == filter.islands
+
+
+def _seam_key(filter):
+    return filter.channel.id_data.session_uid, filter.layer.result.uv_map, filter.size
+
+
+def _slots(mesh, materials):
+    return [index for index, slot in enumerate(mesh.material_slots) if slot.material in materials]
+
+
+def _uv_map_of(mesh, name):
+    return name or _marked_uv_map(mesh)
 
 
 def _uv_maps(name, meshes):
