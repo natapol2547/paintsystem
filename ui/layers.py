@@ -16,6 +16,7 @@ from ..paint.canvas import canvas_of
 from ..stack.active import active_channel, active_layer
 from ..stack.read import (
     is_adjustment, is_base, is_filter, is_folder, is_linked, mask_of, rows, source_of, visible_rows)
+from ..version_2.data import groups_of
 from .channels import channel_icon
 from .icons import icon
 from .layer_settings import draw_blending
@@ -266,6 +267,14 @@ class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
 def _draw_start(layout, context):
     """What the panel shows before the first layer: the material as it is, ready to paint on."""
     material = mesh_object(context).active_material
+    if groups_of(material):
+        old = layout.box().column(align=True)
+        old.label(text="Made with Paint System 2", icon='INFO')
+        old.label(text="Convert it to edit the layers", icon='BLANK1')
+        button = old.row()
+        button.scale_y = BUTTON
+        button.operator("paint_system.convert_version_2", icon='FILE_REFRESH')
+        return
     if material is not None and find.surface(material) is None:
         warning = layout.box().column(align=True)
         warning.label(text="No Principled or Diffuse BSDF", icon='ERROR')

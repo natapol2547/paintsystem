@@ -11,7 +11,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-from . import bake, compiler, live, material, nodes, operators, paint, stack, ui
+from . import bake, compiler, live, material, nodes, operators, paint, stack, ui, version_2
 
 bl_info = {
     "name": "Paint System",
@@ -37,6 +37,7 @@ def register():
     live.register()  # before paint, which stores the images when a file is saved
     paint.register()
     bake.register()
+    version_2.register()
     operators.register()
     ui.register()
 
@@ -44,6 +45,7 @@ def register():
 def unregister():
     ui.unregister()
     operators.unregister()
+    version_2.unregister()
     bake.unregister()
     paint.unregister()
     live.unregister()
