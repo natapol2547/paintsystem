@@ -3,7 +3,7 @@ from itertools import count
 from typing import NamedTuple
 
 import bpy
-from bpy.props import BoolProperty, EnumProperty, PointerProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, IntVectorProperty, PointerProperty, StringProperty
 from bpy.types import PropertyGroup
 
 from .changes import notify_owner
@@ -41,6 +41,11 @@ def alpha_socket(channel_name):
     return f"{channel_name} Alpha"
 
 
+def _on_auto_update(bake, context):
+    bake.size = bake.full_size()  # before the first preview changes the size of the image
+    notify_owner(bake, context)
+
+
 class PaintSystemBake(PropertyGroup):
     """An image made from layers, and what tells whether it still looks like them."""
     image: PointerProperty(name="Baked Image", type=bpy.types.Image, update=notify_owner)
@@ -48,7 +53,12 @@ class PaintSystemBake(PropertyGroup):
     fingerprint: StringProperty(description="The settings of the layers when they were baked")
     painted_since: BoolProperty(description="Whether a layer was painted on after the bake")
     auto_update: BoolProperty(
-        name="Auto Update", description="Make the image again when the layers change", update=notify_owner)
+        name="Auto Update", description="Make the image again when the layers change", update=_on_auto_update)
+    size: IntVectorProperty(size=2, description="Of the baked image of a channel in full, because a preview is smaller")
+
+    def full_size(self):
+        """The size of the baked image of a channel, also while it shows a preview."""
+        return tuple(self.size) if all(self.size) or self.image is None else tuple(self.image.size)
 
 
 def _on_rename(channel, context):
@@ -77,7 +87,16 @@ class PaintSystemChannel(PropertyGroup):
         update=notify_owner)
 
     def is_baked(self):
+        """Whether it shows its baked image."""
         return self.use_bake and self.bake.image is not None
+
+    def is_live(self):
+        """Whether its baked image follows the layers."""
+        return self.bake.auto_update and self.bake.image is not None
+
+    def hides_layers(self):
+        """Whether changes to the layers don't show, so that there is nothing to paint on."""
+        return self.is_baked() and not self.is_live()
 
 
 def new_channel(tree, name, identifier="", paints="", type='COLOR', color_space='COLOR'):

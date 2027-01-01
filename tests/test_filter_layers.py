@@ -107,7 +107,7 @@ def test_filter_in_a_folder_changes_only_the_folder(tree):
     select(tree, solid)
     layer = add_filter(tree, (0.0, 1.0, 0.0, 0.0))
     assert look() == near(RED)
-    plan, below, *_ = plan_filters(active_channel(tree))
+    plan, _color, below, *_ = plan_filters(active_channel(tree))
     assert all("Red" not in node.label for node in plan.part(below[layer.name].color.node).nodes.values())
 
 

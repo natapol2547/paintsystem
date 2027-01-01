@@ -14,7 +14,8 @@ def is_outdated(material, channel):
     """Whether the layers were changed or painted on since the bake."""
     if channel.bake.image is None or not channel.bake.fingerprint:
         return False
-    return channel.bake.painted_since or channel.bake.fingerprint != fingerprint(material, channel)
+    made_from = channel.bake.fingerprint.partition("/")[0]  # live bakes note more, which Cycles bakes don't have
+    return channel.bake.painted_since or made_from != fingerprint(material, channel)
 
 
 def fingerprint(material, channel):

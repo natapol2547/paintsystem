@@ -1,6 +1,6 @@
-"""Keeps the results of filter layers up to date while the layers below them change.
+"""Keeps the images of filters and live bakes up to date while the layers that they are made from change.
 
-While something changes, each filter shows a preview, as large as this computer can make between two movements of the
+While something changes, each of them shows a preview, as large as this computer can make between two movements of the
 brush. The full size follows as soon as nothing has changed for a moment.
 """
 import time
@@ -12,6 +12,7 @@ from bpy.app.handlers import persistent
 
 from ..material import find
 from ..nodes import changes
+from ..nodes.channel import PaintSystemChannel
 from ..nodes.tree import is_paint_system_tree
 from ..stack.read import is_filter
 from . import borders, passes, result
@@ -29,58 +30,67 @@ _MOVES = {'TRANSFORM_OT_translate', 'TRANSFORM_OT_rotate', 'TRANSFORM_OT_resize'
 
 @dataclass
 class _Job:
-    """A filter whose result is out of date."""
+    """An image that is out of date."""
     fingerprint: str
     is_asked: bool = False  # with the Update button, which also allows slow bakes
     is_previewed: bool = False
     obstacle: str = ""  # why it has to wait
 
 
-_jobs = {}  # by tree and name of the layer
+_jobs = {}  # by tree and owner
 _changed = 0.0  # when something last changed
 _unread = set()  # trees that may have changed
 _undone = False  # Undo can bring old pixels back anywhere
 _painted = set()  # images that were painted on
-_uses = {}  # for each tree with filters, what they are made from
-_sides = {}  # the side of the last preview of each filter
-_errors = {}  # by tree and name of the layer: the fingerprint that failed, and why
+_uses = {}  # for each tree with such images, what they are made from
+_sides = {}  # the side of the last preview of each image
+_errors = {}  # by tree and owner: the fingerprint that failed, and why
 _is_writing = False
 _is_render_waiting = False
 _is_painting = False  # when the timer last ran
 _draw_handlers = []
 
 
-def warning(layer):
-    """What the artist has to know about the result of a filter, or an empty string."""
-    key = _key(layer)
+def warning(owner):
+    """What the artist has to know about the image of a filter layer or a channel, or an empty string."""
+    key = _key(owner)
     if key in _jobs:
         return _jobs[key].obstacle
     if key in _errors:
         return _errors[key][1]
-    filter = _filter_of(layer) if layer.result.image is not None else None
-    if filter is None:
+    recipe = _recipe_of(owner)
+    if recipe is None or recipe.result.image is None:
         return ""
-    if layer.result.painted_since or layer.result.fingerprint != filter.fingerprint:
-        if not layer.result.auto_update:
+    if recipe.result.painted_since or recipe.result.fingerprint != recipe.fingerprint:
+        if not recipe.result.auto_update:
             return "Press Update"
-        return "" if layer.id_data.session_uid in _unread else "Press Update (slow to bake)"
-    return "Not updated with the camera" if result.follows_camera(filter) else ""
+        if owner.id_data.session_uid in _unread:
+            return ""
+        return "Bake again (slow to update)" if recipe.is_bake() else "Press Update (slow to bake)"
+    return "Not updated with the camera" if result.follows_camera(recipe) else ""
 
 
 def update_layer(layer):
-    """Make the result of a filter again right now, with everything that it is made from.
+    """Make the result of a filter layer again right now, with everything that it is made from.
 
     Returns why that failed, or an empty string.
     """
-    filter = _filter_of(layer)
-    if filter is not None:
-        result.forget_pictures(filter)
+    recipe = _recipe_of(layer)
+    if recipe is not None:
+        result.forget_pictures(recipe)
         _errors.pop(_key(layer), None)
-        _jobs[_key(layer)] = _Job(filter.fingerprint, is_asked=True)
+        _jobs[_key(layer)] = _Job(recipe.fingerprint, is_asked=True)
     if layer.result.image is not None:
         _painted.add(layer.result.image.session_uid)  # for the filters above
     _work(finish=True)
     return _jobs[_key(layer)].obstacle if _key(layer) in _jobs else _errors.get(_key(layer), ("", ""))[1]
+
+
+def mark_up_to_date(channel):
+    """Note that the baked image of a channel looks like its layers, because Cycles has just made it."""
+    recipe = _recipe_of(channel)
+    if recipe is not None:
+        _remember(recipe)
 
 
 @persistent
@@ -90,20 +100,20 @@ def finish(*_args):
         _work(finish=True)
 
 
-def _key(layer):
-    return layer.id_data.session_uid, layer.name
+def _key(owner):
+    kind = 'CHANNEL' if isinstance(owner, PaintSystemChannel) else 'LAYER'
+    return owner.id_data.session_uid, kind, owner.identifier if kind == 'CHANNEL' else owner.name
 
 
-def _filter_of(layer):
-    """What a filter layer is made from, or None if it is hidden or has nothing below."""
-    filters = (filter for channel in layer.id_data.channels for filter in result.read(channel))
-    return next((filter for filter in filters if filter.layer == layer), None)
+def _recipe_of(owner):
+    """What the image of a filter layer or a channel is made from, or None if it shows nothing."""
+    recipes = (recipe for channel in owner.id_data.channels for recipe in result.read(channel))
+    return next((recipe for recipe in recipes if recipe.owner == owner), None)
 
 
 def _trees():
-    return [
-        tree for tree in bpy.data.node_groups
-        if is_paint_system_tree(tree) and tree.library is None and any(map(is_filter, tree.nodes))]
+    return [tree for tree in bpy.data.node_groups if is_paint_system_tree(tree) and tree.library is None and (
+        any(map(is_filter, tree.nodes)) or any(channel.bake.image is not None for channel in tree.channels))]
 
 
 def _start():
@@ -138,35 +148,39 @@ def _work(finish=False):
     if stroke:
         _painted.update(image.session_uid for image in _canvases())
     now = time.perf_counter()
-    filters = _read_changes()
+    recipes = _read_changes()
     if stroke or _is_painting or any(not job.is_previewed for job in _jobs.values()):
         _changed = now  # also when the stroke has just ended, because Blender still has to report it
     _is_painting = stroke
     if not _jobs:
         return None
     if not finish:
-        _make_previews(filters)
+        _make_previews(recipes)
         if stroke:
             return max(0.02, 1.5 * (time.perf_counter() - now))
-    for filter in filters:
-        job = _jobs.get(_key(filter.layer))
+    for recipe in recipes:
+        job = _jobs.get(_key(recipe.owner))
         if job is None:
             continue
-        seconds = result.bake_seconds(filter)
-        obstacle = _obstacle(filter, seconds)
+        seconds = result.bake_seconds(recipe)
+        obstacle = _obstacle(recipe, seconds)
         if obstacle:
             job.obstacle = obstacle
             continue
-        delay = _make_in_full(filter, job, seconds, finish, is_moving=bool(modal & _MOVES))
+        delay = _make_in_full(recipe, job, seconds, finish, is_moving=bool(modal & _MOVES))
         if delay is not None or not finish:
-            return delay or 0.0  # after one filter, let Blender draw
-    for key in _jobs.keys() - {_key(filter.layer) for filter in filters}:  # the layer is gone or hidden now
+            return delay or 0.0  # after one image, let Blender draw
+        if _unread:
+            return _work(finish=True)
+    for key in _jobs.keys() - {_key(recipe.owner) for recipe in recipes}:  # the layer is gone or hidden now
         del _jobs[key]
+    if _unread:
+        return 0.0
     return 0.5 if _jobs else None
 
 
-def _make_in_full(filter, job, seconds, finish, is_moving):
-    """Returns how many seconds to wait first, or None once that filter is done."""
+def _make_in_full(recipe, job, seconds, finish, is_moving):
+    """Returns how many seconds to wait first, or None once that image is done."""
     bakes = seconds is None or seconds > 0.0 and (job.is_asked or seconds < SLOW_BAKE)
     if not finish:
         waiting = _changed + (PAUSE_BEFORE_BAKE if bakes else PAUSE) - time.perf_counter()
@@ -174,92 +188,94 @@ def _make_in_full(filter, job, seconds, finish, is_moving):
             return waiting
         if bakes and is_moving:
             return 0.5
-    if _make(filter, filter.size, bakes):
-        _remember(filter, is_up_to_date=bakes or seconds == 0.0)
+    if _make(recipe, recipe.size, bakes):
+        _remember(recipe, is_up_to_date=bakes or seconds == 0.0)
     if job.obstacle:
-        _painted.add(filter.layer.result.image.session_uid)  # the filters above did not wait
-    del _jobs[_key(filter.layer)]
+        _painted.add(recipe.result.image.session_uid)  # the filters above did not wait
+    del _jobs[_key(recipe.owner)]
     return None
 
 
-def _obstacle(filter, seconds):
-    """Why a filter can't be made now, or an empty string. `seconds` is how long it has to bake."""
-    if bpy.context.mode == 'EDIT_MESH' and (seconds != 0.0 or result.waits_for_mesh(filter)):
+def _obstacle(recipe, seconds):
+    """Why an image can't be made now, or an empty string. `seconds` is how long it has to bake."""
+    if bpy.context.mode == 'EDIT_MESH' and (seconds != 0.0 or result.waits_for_mesh(recipe)):
         return "Leave Edit Mode to update"
     return "Turn on the Cycles add-on" if seconds != 0.0 and "cycles" not in bpy.context.preferences.addons else ""
 
 
 def _read_changes():
-    """Find the filters that are out of date. Returns all filters of the trees that have some, lowest first."""
+    """Find the images that are out of date. Returns the recipes of all trees that have some, lowest first."""
     global _undone
-    filters = []
+    recipes = []
     for tree in _trees():
         uid = tree.session_uid
         is_read = uid in _uses and uid not in _unread and not _undone and not _uses[uid] & _painted
         if is_read and not any(key[0] == uid for key in _jobs):
             continue
-        found = [filter for channel in tree.channels for filter in result.read(channel)]
+        found = [recipe for channel in tree.channels for recipe in result.read(channel)]
         _uses[uid] = _everything_used(found)
         if not is_read:
             _find_jobs(found)
-        filters += found
+        recipes += found
     if _painted:
         result.forget_painted(_painted)
     _unread.clear()
     _painted.clear()
     _undone = False
-    return filters
+    return recipes
 
 
-def _find_jobs(filters):
+def _find_jobs(recipes):
     changed = set(_painted)
-    for filter in filters:
-        layer = filter.layer
-        key = _key(layer)
+    for recipe in recipes:
+        made = recipe.result
+        key = _key(recipe.owner)
         job = _jobs.get(key)
-        known = {layer.result.fingerprint, _errors.get(key, ("", ""))[0]} if job is None else {job.fingerprint}
-        is_painted = _undone or any(used.session_uid in changed for used in filter.uses)
-        if filter.fingerprint in known and not is_painted:
+        known = {made.fingerprint, _errors.get(key, ("", ""))[0]} if job is None else {job.fingerprint}
+        is_painted = _undone or any(used.session_uid in changed for used in recipe.uses)
+        if recipe.fingerprint in known and not is_painted:
             continue
-        if layer.result.auto_update or job is not None:
-            _jobs[key] = _Job(filter.fingerprint, is_asked=job is not None and job.is_asked)
-            if layer.result.image is not None:
-                changed.add(layer.result.image.session_uid)
-        elif is_painted and not _undone and not layer.result.painted_since:
-            layer.result.painted_since = True
+        if made.auto_update or job is not None:
+            _jobs[key] = _Job(recipe.fingerprint, is_asked=job is not None and job.is_asked)
+            if made.image is not None:
+                changed.add(made.image.session_uid)
+        elif is_painted and not _undone and not made.painted_since:
+            made.painted_since = True
             _redraw()
 
 
-def _everything_used(filters):
-    """What can change the filters, as session_uids."""
-    found = {used.session_uid for filter in filters for used in filter.uses}
-    for filter in filters:
-        if filter.material is not None:
-            group = find.group_node(filter.material).node_tree
-            found |= {block.session_uid for block in (filter.material, filter.material.node_tree, group)}
-        if any(isinstance(used, bpy.types.Object) for used in filter.uses):
-            found |= {mesh.session_uid for mesh in filter.meshes}
+def _everything_used(recipes):
+    """What can change the images, as session_uids."""
+    found = {used.session_uid for recipe in recipes for used in recipe.uses}
+    for recipe in recipes:
+        if recipe.material is not None:
+            group = find.group_node(recipe.material).node_tree
+            found |= {block.session_uid for block in (recipe.material, recipe.material.node_tree, group)}
+        if any(isinstance(used, bpy.types.Object) for used in recipe.uses):
+            found |= {mesh.session_uid for mesh in recipe.meshes}
     return found
 
 
-def _make_previews(filters):
-    for filter in filters:
-        key = _key(filter.layer)
+def _make_previews(recipes):
+    for recipe in recipes:
+        key = _key(recipe.owner)
         job = _jobs.get(key)
         if job is None or job.is_previewed:
             continue
         job.is_previewed = True
-        if _obstacle(filter, result.bake_seconds(filter)):
+        if recipe.is_bake() and not recipe.channel.use_bake:
+            continue  # nobody sees it
+        if _obstacle(recipe, result.bake_seconds(recipe)):
             continue  # a small picture would stay for too long
-        largest = max(filter.size)
+        largest = max(recipe.size)
         side = min(_sides.get(key, 512), largest)
-        size = tuple(max(round(length * side / largest), 1) for length in filter.size)
-        is_ready = result.has_seam_map(filter)
+        size = tuple(max(round(length * side / largest), 1) for length in recipe.size)
+        is_ready = result.has_seam_map(recipe)
         started = time.perf_counter()
-        is_made = _make(filter, size, bakes=False)
+        is_made = _make(recipe, size, bakes=False)
         seconds = time.perf_counter() - started
-        if is_made and size == filter.size and result.bake_seconds(filter) == 0.0:
-            _remember(filter)
+        if is_made and size == recipe.size and result.bake_seconds(recipe) == 0.0:
+            _remember(recipe)
             del _jobs[key]
         if not is_ready:
             continue  # the next preview won't have to make the seam map
@@ -270,26 +286,29 @@ def _make_previews(filters):
             _sides[key] = side * 2
 
 
-def _remember(filter, is_up_to_date=True):
-    """Note what the result in full size was made from."""
-    filter.layer.result.fingerprint = filter.fingerprint
-    filter.layer.result.painted_since = not is_up_to_date
+def _remember(recipe, is_up_to_date=True):
+    """Note what the image in full size was made from."""
+    recipe.result.fingerprint = recipe.fingerprint
+    recipe.result.painted_since = not is_up_to_date
 
 
-def _make(filter, size, bakes):
-    """Make a result and show it. Returns whether that worked."""
+def _make(recipe, size, bakes):
+    """Make an image and show it. Returns whether that worked."""
     global _is_writing
-    key = _key(filter.layer)
+    key = _key(recipe.owner)
+    is_first = not recipe.result.fingerprint
     _is_writing = True
     try:
-        is_made = result.make(filter, size, bakes)
+        is_made = result.make(recipe, size, bakes)
         _errors.pop(key, None)
     except Exception as error:
         traceback.print_exc()
-        _errors[key] = filter.fingerprint, str(error)
+        _errors[key] = recipe.fingerprint, str(error)
         return False
     finally:
         _is_writing = False
+    if is_made and is_first:
+        _unread.add(recipe.channel.id_data.session_uid)  # from now on, everything above a filter shows its image
     _redraw()
     return is_made
 
@@ -335,11 +354,11 @@ def _on_tree_change(tree):
 def _on_update(_scene, depsgraph):
     if not _uses:
         return
-    results = {
-        node.result.image.session_uid for tree in _trees() for node in tree.nodes
-        if is_filter(node) and node.result.image is not None}
+    results = [node.result for tree in _trees() for node in tree.nodes if is_filter(node)]
+    results += [channel.bake for tree in _trees() for channel in tree.channels]
     updated = {update.id.original for update in depsgraph.updates}
-    uids = {block.session_uid for block in updated} - results
+    uids = {block.session_uid for block in updated}
+    uids -= {result.image.session_uid for result in results if result.image is not None}
     for update in depsgraph.updates:
         if update.is_updated_geometry:
             uids |= _on_mesh_change(update.id.original)

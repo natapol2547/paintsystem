@@ -28,17 +28,17 @@ def build_plan(tree):
     for index, channel in enumerate(tree.channels):
         _add_channel_sockets(plan, channel)
         stack = _Stack(plan, channel, shown, y=index * ROW)
+        if not channel.hides_layers():
+            color, alpha = stack.add_all()
         if channel.is_baked():
             color, alpha = stack.add_bake()
-        else:
-            color, alpha = stack.add(top_slot(channel), below=None) or (EMPTY[channel.type], 0.0)
         results[socket_key(channel, "color", 'OUTPUT')] = color
         if channel.use_alpha:
             results[socket_key(channel, "alpha", 'OUTPUT')] = alpha
         width = max(width, stack.x)
     plan.add_node(GROUP_OUTPUT, "NodeGroupOutput", inputs=results, location=(width, 0.0))
-    # The layers under a filter stay in the plan, linked to nothing that shows. Blender reports changes only of images
-    # and node groups that a material uses, and leaves out such nodes when it makes the shader.
+    # The layers under a filter or a live bake stay in the plan, linked to nothing that shows. Blender reports changes
+    # only of images and node groups that a material uses, and leaves out such nodes when it makes the shader.
     return plan
 
 
@@ -52,6 +52,7 @@ def plan_layers(channel):
 class Filtered(NamedTuple):
     """What the filter layers of a channel are made from."""
     plan: Plan
+    color: LayerColor  # of all layers
     below: dict  # the color under each filter by the name of its layer, or None if there is nothing
     base: LayerColor
     contents: set  # the outputs that show a single layer or mask
@@ -68,11 +69,11 @@ def plan_filters(channel, add_base=None):
     stack = _Stack(plan, channel, {}, y=0.0)
     if add_base is not None:
         stack.base = add_base(plan)
-    stack.add(top_slot(channel), below=None)
+    color = stack.add_all()
     shown = [part for color in stack.shown.values() if color is not None for part in color]
     base = stack.base or stack.base_inputs()
     shown += [*stack.masks, *base]
-    return Filtered(plan, stack.filtered, base, {part for part in shown if isinstance(part, Output)})
+    return Filtered(plan, color, stack.filtered, base, {part for part in shown if isinstance(part, Output)})
 
 
 def _add_channel_sockets(plan, channel):
@@ -103,6 +104,10 @@ class _Stack:
         self.filtered = {}  # what is below each filter, by the name of its layer
         self.masks = []
         self.base = None  # what the Base layer shows, or None for the inputs of the group
+
+    def add_all(self):
+        """Blend all layers of the channel."""
+        return self.add(top_slot(self.channel), below=None) or LayerColor(EMPTY[self.channel.type], 0.0)
 
     def add_bake(self):
         """Show the baked image of the channel."""

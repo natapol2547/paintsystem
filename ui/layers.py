@@ -244,7 +244,7 @@ class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):
             return
         if channel.bake.image is not None:
             _draw_bake(layout, context, channel)
-        if channel.is_baked():
+        if channel.hides_layers():
             return
         _draw_image_limit(layout, tree)
         layer = active_layer(tree)
@@ -298,16 +298,20 @@ def _draw_start(layout, context):
 
 def _draw_bake(layout, context, channel):
     """The switch between the baked image and the layers."""
-    row = layout.row(align=True)
+    column = layout.column(align=True)
+    row = column.row(align=True)
     row.scale_x = BUTTON if is_wide(context) else 1.0
     row.scale_y = BUTTON
     row.prop(channel, "use_bake", toggle=True, **icon("bake"))
     row.operator_context = 'INVOKE_REGION_WIN'
     row.operator("paint_system.bake_channel", text="", icon='FILE_REFRESH')
     row.operator("paint_system.remove_bake", text="", **icon("trash"))
-    if is_outdated(context.object.active_material, channel):
+    column.prop(channel.bake, "auto_update", toggle=True)
+    if channel.is_live():
+        _draw_live_warning(layout, channel)
+    elif is_outdated(context.object.active_material, channel):
         layout.label(text="The layers changed after this bake", icon='ERROR')
-    if channel.is_baked():
+    if channel.hides_layers():
         box = layout.box().column()
         image = channel.bake.image
         box.label(text=image.name, **_image_icon(box, image, "image"))
@@ -369,7 +373,7 @@ def _draw_settings(layout, context, tree, layer):
     elif is_filter(source):
         box = settings.box()
         source.draw_content(context, box)
-        _draw_filter_warning(box, source)
+        _draw_live_warning(box, source)
     elif not is_folder(source):
         source.draw_content(context, settings.box())
     if source is not None and source.has_mapping():
@@ -377,8 +381,9 @@ def _draw_settings(layout, context, tree, layer):
     _draw_mask(settings, context, tree, layer)
 
 
-def _draw_filter_warning(layout, layer):
-    warning = live.warning(layer)
+def _draw_live_warning(layout, owner):
+    """What to know about the image of a filter layer, or of a channel with a live bake."""
+    warning = live.warning(owner)
     if warning:
         layout.label(text=warning, icon='ERROR')
 

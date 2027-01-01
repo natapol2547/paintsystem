@@ -54,7 +54,7 @@ class BakesChannels(NewImage):
         active = mesh_object(context).data.uv_layers.active
         self.uv_map = channel.bake.uv_map or (active.name if active is not None else "")
         if channel.bake.image is not None:
-            self.set_pixels(*channel.bake.image.size)
+            self.set_pixels(*channel.bake.full_size())
         return context.window_manager.invoke_props_dialog(self, width=300)
 
     def draw(self, context):
@@ -69,6 +69,7 @@ class BakesChannels(NewImage):
                 live.finish()
                 for channel in self.channels(context):
                     bake.bake_channel(obj.active_material, channel, self.pixels(), uv_map)
+                    live.mark_up_to_date(channel)
         except (RuntimeError, ValueError) as error:
             self.report({'ERROR'}, str(error))
             return {'CANCELLED'}
@@ -122,6 +123,7 @@ class PAINT_SYSTEM_OT_export_bake(NeedsBake, Operator):
     bl_label = "Export Baked Image"
 
     def execute(self, context):
+        live.finish()
         with context.temp_override(edit_image=current_channel(context).bake.image):
             bpy.ops.image.save_as('INVOKE_DEFAULT', copy=True)
         return {'FINISHED'}
@@ -156,6 +158,7 @@ class PAINT_SYSTEM_OT_export_all_bakes(Operator):
     def execute(self, context):
         folder = Path(bpy.path.abspath(self.directory))
         channels = baked_channels(current_tree(context))
+        live.finish()
         try:
             for channel in channels:
                 images.export(channel.bake.image, folder / _file_name(channel.bake.image))

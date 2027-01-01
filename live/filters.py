@@ -9,7 +9,12 @@ void main() {
   vec2 size = vec2(textureSize(nearest, 0)), scale = size / vec2(textureSize(image, 0));
   vec2 place = gl_FragCoord.xy * scale;
   result = get(image, ivec2(gl_FragCoord.xy));
-  if (distance_to_border(place).y >= 0.0) return;
+  vec2 away = distance_to_border(place);
+  if (away.y >= 0.0) return;
+  if (away.x > margin) {
+    result = vec4(0.0);
+    return;
+  }
   vec2 at = walk(place, vec2(0.0), scale.x) / scale - 0.5;
   vec2 corner = floor(at), part = at - corner;
   vec4 sum = vec4(0.0);
@@ -65,9 +70,13 @@ def apply(layer, image, size, is_data, seam_map):
     return fill_margins(made, seam_map)
 
 
-def fill_margins(image, seam_map):
-    """Give every pixel between the islands the color from where the surface goes on."""
-    return passes.draw(_FILL_MARGINS, passes.size(image), {"image": image, **seam_map._asdict()})
+def fill_margins(image, seam_map, margin=1e9):
+    """Give the pixels between the islands the color from where the surface goes on.
+
+    Those farther away than `margin`, in pixels of the seam map, become transparent.
+    """
+    return passes.draw(
+        _FILL_MARGINS, passes.size(image), {"image": image, **seam_map._asdict()}, margin=float(margin))
 
 
 def sharpen(image, amount, radius, is_data, seam_map):

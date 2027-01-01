@@ -38,6 +38,11 @@ def target(materials, uv_map):
     return Target(objects, materials, uv_map)
 
 
+def margin(size):
+    """How many pixels around the islands also get a color."""
+    return max(4, max(size) // 128)
+
+
 def render_channel(material, channel, size, target):
     """A new image of what the layers of a channel look like in a material."""
     group = find.group_node(material)
@@ -152,7 +157,7 @@ def _bake(scene, objects, image, uv_map):
             scene=scene, view_layer=view_layer, object=objects[0], active_object=objects[0],
             selected_objects=objects, selected_editable_objects=objects):
         bpy.ops.object.bake(
-            type='EMIT', uv_layer=uv_map, margin=max(4, max(image.size) // 128), margin_type='EXTEND',
+            type='EMIT', uv_layer=uv_map, margin=margin(image.size), margin_type='EXTEND',
             use_clear=True, target='IMAGE_TEXTURES', save_mode='INTERNAL')
 
 

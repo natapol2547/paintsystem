@@ -22,7 +22,7 @@ def canvas_of(material):
     tree = find.paint_system_tree(material)
     channel = active_channel(tree)
     layer = active_layer(tree)
-    if layer is None or channel.is_baked():
+    if layer is None or channel.hides_layers():
         return Canvas()
     if is_base(layer):
         source = find.base(material, channel)

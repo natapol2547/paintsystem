@@ -161,10 +161,10 @@ def test_filter_on_a_filter(material, tree):
     edit.add_layer(tree, SOLID, "Tint", color=(0.9, 0.2, 0.1, 0.5))
     upper = add_filter(tree)
     found = result.read(active_channel(tree))
-    assert [filter.layer for filter in found] == [lower, upper]
+    assert [recipe.owner for recipe in found] == [lower, upper]
     make(tree)
     lower.result.image.scale(8, 8)  # a preview
-    assert [filter.size for filter in result.read(active_channel(tree))] == [(SIZE, SIZE)] * 2
+    assert [recipe.size for recipe in result.read(active_channel(tree))] == [(SIZE, SIZE)] * 2
     check(material, upper, limit=3.0)
 
 

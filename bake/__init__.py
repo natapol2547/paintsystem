@@ -21,6 +21,7 @@ def bake_channel(material, channel, size, uv_map):
             images.replace(channel.bake.image, image)
         channel.bake.image = image
         channel.bake.uv_map = uv_map
+        channel.bake.size = size
         channel.bake.fingerprint = outdated.fingerprint(material, channel)
         channel.bake.painted_since = False
         channel.use_bake = True

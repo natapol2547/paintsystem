@@ -9,9 +9,11 @@ from ..stack.read import is_filter
 
 
 def _layer_images():
-    """Every image that a layer, a mask or the Base layer uses."""
-    owners = [node for tree in bpy.data.node_groups if is_paint_system_tree(tree) for node in tree.nodes]
+    """Every image that a layer, a mask, the Base layer or a bake uses."""
+    trees = [tree for tree in bpy.data.node_groups if is_paint_system_tree(tree)]
+    owners = [node for tree in trees for node in tree.nodes]
     owners += [node.result for node in owners if is_filter(node)]
+    owners += [channel.bake for tree in trees for channel in tree.channels]
     owners += [source.node for source in map(find.base, bpy.data.materials) if source is not None]
     return {getattr(owner, "image", None) for owner in owners} - {None}
 
