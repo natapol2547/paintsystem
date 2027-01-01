@@ -94,6 +94,11 @@ def test_see_through(tree):
     check(tree)
 
 
+def test_without_an_image(tree):
+    edit.add_layer(tree, SOLID, "Solid", color=(0.9, 0.4, 0.1, 0.6))
+    check(tree)
+
+
 def test_folders_masks_and_clipping(tree):
     below = edit.add_layer(tree, IMAGE, "Below", **paint("Below", 1))
     edit.add_mask(tree, below, MASK, "Mask", **paint("Mask", 3))

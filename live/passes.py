@@ -1,4 +1,5 @@
 """Draws into textures on the graphics card: one shader for every pixel of a picture."""
+from contextlib import suppress
 from typing import NamedTuple
 
 import bpy
@@ -64,9 +65,11 @@ def draw(source, size, textures, *, shapes=None, corners=_AS_THEY_ARE, onto=None
             framebuffer.clear(color=(0.0,) * 4)
         program.bind()
         for name, image in textures.items():
-            program.uniform_sampler(name, image)
+            with suppress(ValueError):  # the graphics card's compiler removes what the shader doesn't need
+                program.uniform_sampler(name, image)
         for name, value in constants.items():
-            program.uniform_float(name, value)
+            with suppress(ValueError):
+                program.uniform_float(name, value)
         (shapes or _whole_picture()).draw(program)
         gpu.state.blend_set('NONE')
     return target
