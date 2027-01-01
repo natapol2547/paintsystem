@@ -30,7 +30,8 @@ def build_plan(tree):
         else:
             color, alpha = stack.add(channel.inputs[RESULT], below=None) or (CLEAR, 0.0)
         results[socket_key(channel, "color", 'OUTPUT')] = color
-        results[socket_key(channel, "alpha", 'OUTPUT')] = alpha
+        if channel.use_alpha:
+            results[socket_key(channel, "alpha", 'OUTPUT')] = alpha
         width = max(width, stack.x)
     plan.add_node(GROUP_OUTPUT, "NodeGroupOutput", inputs=results, location=(width, 0.0))
     return plan
@@ -50,9 +51,10 @@ def _add_channel_sockets(plan, channel):
         plan.add_socket(
             socket_key(channel, "color", in_out), name, in_out, "NodeSocketColor",
             default=(1.0, 1.0, 1.0, 1.0) if is_input else None)
-        plan.add_socket(
-            socket_key(channel, "alpha", in_out), alpha_socket(name), in_out, "NodeSocketFloat",
-            default=1.0 if is_input else None, limits=(0.0, 1.0) if is_input else None)
+        if channel.use_alpha:
+            plan.add_socket(
+                socket_key(channel, "alpha", in_out), alpha_socket(name), in_out, "NodeSocketFloat",
+                default=1.0 if is_input else None, limits=(0.0, 1.0) if is_input else None)
 
 
 class _Stack:
@@ -124,9 +126,10 @@ class _Stack:
     def _content(self, layer, below):
         """The color of a layer with its mask applied, before it is blended. Only adjustments use `below`."""
         if is_base(layer):
+            alpha = Output(GROUP_INPUT, socket_key(self.channel, "alpha", 'INPUT'))
             return LayerColor(
                 Output(GROUP_INPUT, socket_key(self.channel, "color", 'INPUT')),
-                Output(GROUP_INPUT, socket_key(self.channel, "alpha", 'INPUT')))
+                alpha if self.channel.use_alpha else 1.0)
         if is_folder(layer):
             content = self.add(layer.inputs[CONTENTS], below=None)
         elif is_adjustment(layer):

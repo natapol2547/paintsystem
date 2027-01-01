@@ -32,18 +32,24 @@ def render_channel(material, channel, size, target):
     """A new image of what the layers of a channel look like in a material."""
     group = find.group_node(material)
     image = images.new(f"{material.name} {channel.channel_name}", *size, is_data=is_data(channel))
-    alpha = images.new("Alpha", *size, is_data=True)
     try:
         _render_socket(material, group.outputs[channel.channel_name], image, target)
-        _render_socket(material, group.outputs[alpha_socket(channel.channel_name)], alpha, target)
-        images.set_alpha(image, alpha)
+        if channel.use_alpha:
+            _render_alpha(material, group.outputs[alpha_socket(channel.channel_name)], image, target)
         images.store(image)
     except RuntimeError:
         bpy.data.images.remove(image)
         raise
+    return image
+
+
+def _render_alpha(material, socket, image, target):
+    alpha = images.new("Alpha", *image.size, is_data=True)
+    try:
+        _render_socket(material, socket, alpha, target)
+        images.set_alpha(image, alpha)
     finally:
         bpy.data.images.remove(alpha)
-    return image
 
 
 def _render_socket(material, socket, image, target):

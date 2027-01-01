@@ -15,10 +15,11 @@ from .read import (
 
 
 def add_channel(tree, name):
-    """Add a channel with only a Base layer, and make it the active one."""
+    """Add a channel with only a Base layer, and make it the active one. Only Color has an alpha to begin with."""
     with changes.grouped():
         channel = tree.nodes.new(PaintSystemChannelOutputNode.bl_idname)
         channel.channel_name = name
+        channel.use_alpha = name == "Color"
         base = tree.nodes.new(PaintSystemBaseNode.bl_idname)
         base.label = "Base"
         tree.links.new(base.outputs[RESULT], channel.inputs[RESULT])

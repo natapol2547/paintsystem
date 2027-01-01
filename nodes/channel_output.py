@@ -18,6 +18,9 @@ class PaintSystemChannelOutputNode(PaintSystemNode, Node):
     bl_label = "Channel Output"
 
     channel_name: StringProperty(name="Channel", default="Color", update=notify_owner)
+    use_alpha: BoolProperty(
+        name="Alpha Output", description="Give the shader group an output for where the channel has paint", default=True,
+        update=notify_owner)
     bake_image: PointerProperty(name="Baked Image", type=bpy.types.Image, update=notify_owner)
     bake_uv_map: StringProperty(name="Bake UV Map", update=notify_owner)
     bake_fingerprint: StringProperty(description="The settings of the layers when they were baked")

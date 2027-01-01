@@ -75,15 +75,15 @@ def _render(material, merged, size, uv_map, only_content=False):
     channel = active_channel(tree)
     # Paint for other materials that share the layers has to be in the image too.
     faces = target(find.materials_using(tree), uv_map)
-    with _material_with(tree, channel, merged, only_content) as alone:
-        image = render_channel(alone, channel, size, faces)
+    with _material_with(tree, channel, merged, only_content) as (alone, output):
+        image = render_channel(alone, output, size, faces)
     image.name = f"{material.name} {merged[-1].label}"
     return image
 
 
 @contextmanager
 def _material_with(tree, channel, merged, only_content):
-    """A temporary material that shows only the given layers, over nothing.
+    """A temporary material that shows only the given layers, over nothing, and its channel.
 
     With `only_content`, the lowest one has no mask and is fully visible.
     """
@@ -91,6 +91,7 @@ def _material_with(tree, channel, merged, only_content):
     with changes.grouped():
         output = copy.nodes[channel.name]
         output.use_bake = False
+        output.use_alpha = True
         copies = [copy.nodes[layer.name] for layer in merged]
         copy.links.new(copies[0].outputs[RESULT], output.inputs[RESULT])
         bottom = copies[-1]
@@ -110,7 +111,7 @@ def _material_with(tree, channel, merged, only_content):
         material.use_nodes = True
     material.node_tree.nodes.new("ShaderNodeGroup").node_tree = copy.shader_group
     try:
-        yield material
+        yield material, output
     finally:
         bpy.data.materials.remove(material)
         shader_group = copy.shader_group

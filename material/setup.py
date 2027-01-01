@@ -51,6 +51,18 @@ def remove_channel(channel):
     preview.follow(tree)
 
 
+def set_alpha(channel, use_alpha):
+    """Add or take away the alpha output of a channel. That of the Color channel drives the shader's Alpha."""
+    materials = find.materials_using(channel.id_data)
+    if not use_alpha:
+        for material in materials:
+            _disconnect(material, find.group_node(material), alpha_socket(channel.channel_name))
+    channel.use_alpha = use_alpha
+    if use_alpha:
+        for material in materials:
+            _connect_alpha(material, channel.channel_name)
+
+
 def remove(material):
     """Take Paint System out of a material and restore its original links."""
     preview.hide(material)
@@ -130,7 +142,7 @@ def _connect_channel(material, name):
         target = shader.inputs[find.SURFACE_INPUTS[shader.bl_idname][name]]
     _connect(material, group, name, target)
     if name == "Color":
-        _connect_color_alpha(material, group, shader)
+        _connect_alpha(material, name)
     elif name == "Emission":
         _turn_on_emission(group, shader)
 
@@ -141,7 +153,7 @@ def _disconnect_channel(material, name):
     normal_node = find.normal_node(material, name)
     targets = [link.to_node for link in group.outputs[name].links]
     _disconnect(material, group, name)
-    if name == "Color":
+    if name == "Color" and COLOR_ALPHA in group.inputs:
         _disconnect(material, group, COLOR_ALPHA)
     elif name == "Emission" and EMISSION in group:
         for shader in targets:
@@ -198,10 +210,14 @@ def _take_out(material, node):
     material.node_tree.nodes.remove(node)
 
 
-def _connect_color_alpha(material, group, shader):
-    """Let the alpha of the Color channel drive the shader's Alpha."""
-    if COLOR_ALPHA in group.inputs and "Alpha" in shader.inputs:
+def _connect_alpha(material, channel_name):
+    """Let the alpha of the Color channel drive the shader's Alpha. What is under the layers covers all of the others."""
+    group = find.group_node(material)
+    shader = find.surface(material)
+    if channel_name == "Color" and shader is not None and "Alpha" in shader.inputs:
         _connect(material, group, COLOR_ALPHA, shader.inputs["Alpha"])
+    else:
+        group.inputs[alpha_socket(channel_name)].default_value = 1.0
 
 
 def _connect(material, group, name, target):

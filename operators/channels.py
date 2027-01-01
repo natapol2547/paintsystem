@@ -73,6 +73,22 @@ class PAINT_SYSTEM_OT_select_channel(Operator):
         return {'FINISHED'}
 
 
+class PAINT_SYSTEM_OT_toggle_channel_alpha(Operator):
+    """Give the group node an output for where this channel has paint. For Color, it makes the material see-through"""
+    bl_idname = "paint_system.toggle_channel_alpha"
+    bl_label = "Alpha Output"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        return current_channel(context) is not None
+
+    def execute(self, context):
+        channel = current_channel(context)
+        setup.set_alpha(channel, not channel.use_alpha)
+        return {'FINISHED'}
+
+
 class PAINT_SYSTEM_OT_preview_channel(Operator):
     """Show only this channel on the model, without lights"""
     bl_idname = "paint_system.preview_channel"
@@ -101,5 +117,6 @@ classes = (
     PAINT_SYSTEM_OT_add_channel,
     PAINT_SYSTEM_OT_remove_channel,
     PAINT_SYSTEM_OT_select_channel,
+    PAINT_SYSTEM_OT_toggle_channel_alpha,
     PAINT_SYSTEM_OT_preview_channel,
 )

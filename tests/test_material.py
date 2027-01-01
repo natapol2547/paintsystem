@@ -7,6 +7,8 @@ from paint_system.stack import edit, images
 from paint_system.stack.active import active_channel, active_layer, select_channel
 from paint_system.stack.read import channel_outputs, is_data, rows
 
+ops = bpy.ops.paint_system
+
 
 def snapshot(material):
     """Everything about a material that Paint System must give back."""
@@ -277,6 +279,41 @@ def test_an_alpha_texture_stays_under_the_layers(cube):
     assert group.inputs["Color Alpha"].links[0].from_socket == texture.outputs["Alpha"]
     assert alpha_source(material) == "Color Alpha"
 
+    setup.remove(material)
+    assert snapshot(material) == before
+
+
+def test_only_the_color_channel_starts_with_an_alpha(cube):
+    tree = setup.ensure_tree(cube)
+    group = find.group_node(cube.active_material)
+    for name in find.available_channels(cube.active_material):
+        setup.add_channel(tree, name)
+    for sockets in (group.inputs, group.outputs):
+        assert [name for name in sockets.keys() if "Alpha" in name] == ["Color Alpha"]
+    ops.toggle_channel_alpha()
+    assert group.inputs[f"{active_channel(tree).channel_name} Alpha"].default_value == 1.0
+
+
+@pytest.mark.parametrize("has_texture", [False, True])
+def test_the_alpha_of_a_channel_can_be_turned_off_and_on(cube, has_texture):
+    material = cube.active_material
+    alpha = principled(material).inputs["Alpha"]
+    alpha.default_value = 0.75
+    if has_texture:
+        texture = material.node_tree.nodes.new("ShaderNodeTexImage")
+        material.node_tree.links.new(texture.outputs["Alpha"], alpha)
+    before = snapshot(material)
+    setup.ensure_tree(cube)
+
+    ops.toggle_channel_alpha()
+    assert "Color Alpha" not in find.group_node(material).outputs
+    assert [link.from_node for link in alpha.links] == ([texture] if has_texture else [])
+    assert alpha.default_value == 0.75
+    ops.toggle_channel_alpha()
+    assert alpha_source(material) == "Color Alpha"
+    value = find.group_node(material).inputs["Color Alpha"]
+    assert value.links[0].from_node == texture if has_texture else value.default_value == 0.75
+    ops.toggle_channel_alpha()
     setup.remove(material)
     assert snapshot(material) == before
 

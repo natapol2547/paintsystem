@@ -70,6 +70,14 @@ def test_merge_down(tree):
     assert merged.image.packed_file is not None
 
 
+def test_merge_in_a_channel_without_an_alpha(tree):
+    ops.add_channel(name="Roughness")
+    edit.add_layer(tree, IMAGE, "Bottom", image=noise("Bottom", 1, is_data=True), opacity=0.8)
+    edit.add_layer(tree, IMAGE, "Top", image=noise("Top", 2, is_data=True), opacity=0.6)
+    merge_keeps_the_look(ops.merge_layer, direction='DOWN')
+    assert min(list(active_layer(tree).image.pixels)[3::4]) < 0.9
+
+
 def test_merge_up(tree):
     edit.add_layer(tree, IMAGE, "Bottom", image=noise("Bottom", 1))
     edit.add_layer(tree, IMAGE, "Top", image=noise("Top", 2))
