@@ -7,9 +7,10 @@ from ..material import find
 from ..nodes import changes
 from ..nodes.common import BELOW, MASK, RESULT
 from ..nodes.image_layer import PaintSystemImageLayerNode
-from ..stack import edit
+from ..stack import edit, images
 from ..stack.active import active_channel
-from ..stack.read import blend_mode_as_one, image_nodes, is_adjustment, is_base, linked_node, row_of, top_slot
+from ..stack.read import (
+    blend_mode_as_one, image_nodes, is_adjustment, is_base, is_filter, linked_node, row_of, top_slot)
 from .render import render_channel, target
 
 DEFAULT_SIZE = (2048, 2048)
@@ -38,6 +39,8 @@ def _check(merged):
         raise ValueError("One of the layers is locked")
     if is_adjustment(bottom):
         raise ValueError("An adjustment layer has no paint to merge into")
+    if any(is_filter(layer) and not layer.clip for layer in merged):
+        raise ValueError("A filter changes all the layers below it, so it can't be merged with one of them")
     if bottom.clip and not all(layer.clip for layer in merged):
         raise ValueError("Only one of the layers is clipped")
     if not merged[0].clip and len(merged) > 1 and _has_clipped_layers(merged[0]):
@@ -59,7 +62,12 @@ def merge(material, merged, uv_map):
 
 def convert(material, layer, size, uv_map):
     """Turn what a layer shows, or a folder with everything in it, into paint. Its blending and mask stay."""
-    image = _render(material, [layer], size, uv_map, only_content=True)
+    if is_filter(layer):
+        if not layer.result.fingerprint:
+            raise ValueError("The filter has not been made yet")
+        image, uv_map = images.duplicate(layer.result.image), layer.result.uv_map
+    else:
+        image = _render(material, [layer], size, uv_map, only_content=True)
     return edit.convert_layer(
         find.paint_system_tree(material), layer, PaintSystemImageLayerNode.bl_idname, image=image, uv_map=uv_map,
         blend_mode=blend_mode_as_one(layer), opacity=layer.opacity, clip=layer.clip, mute=layer.mute)

@@ -24,6 +24,7 @@ COLORS = {
     "type_texture": 0x22714F,
     "type_node_group": 0x22714F,
     "type_adjustment": 0x5A449A,
+    "type_filter": 0x1F6B85,
     "type_geometry": 0x256C74,
     "type_attribute": 0x256C74,
     "type_random_color": 0x256C74,

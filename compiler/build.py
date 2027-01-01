@@ -1,10 +1,12 @@
 """Turns a Paint System tree into a plan for its shader node group."""
+from typing import NamedTuple
+
 from ..nodes.channel import alpha_socket
 from ..nodes.folder import CONTENTS, PASS_THROUGH
 from ..nodes.plan import GROUP_INPUT, GROUP_OUTPUT, LayerColor, Output, Plan, add_image, add_uv_map
 from ..stack.read import (
-    blend_mode_as_one, is_adjustment, is_base, is_folder, layers, mask_of, source_of, top_slot)
-from .blend import CLEAR, add_blend, add_clipped, add_fade
+    blend_mode_as_one, is_adjustment, is_base, is_filter, is_folder, layers, mask_of, source_of, top_slot)
+from .blend import CLEAR, add_blend, add_clipped, add_fade, add_mix
 
 COLUMN = 300.0
 ROW = -600.0
@@ -33,6 +35,8 @@ def build_plan(tree):
             results[socket_key(channel, "alpha", 'OUTPUT')] = alpha
         width = max(width, stack.x)
     plan.add_node(GROUP_OUTPUT, "NodeGroupOutput", inputs=results, location=(width, 0.0))
+    # The layers under a filter stay in the plan, linked to nothing that shows. Blender reports changes only of images
+    # and node groups that a material uses, and leaves out such nodes when it makes the shader.
     return plan
 
 
@@ -41,6 +45,32 @@ def plan_layers(channel):
     plan = Plan()
     _Stack(plan, channel, {}, y=0.0).add(top_slot(channel), below=None)
     return plan
+
+
+class Filtered(NamedTuple):
+    """What the filter layers of a channel are made from."""
+    plan: Plan
+    below: dict  # the color under each filter by the name of its layer, or None if there is nothing
+    base: LayerColor
+    contents: set  # the outputs that show a single layer or mask
+
+
+def plan_filters(channel, add_base=None):
+    """A plan of the layers of one channel, with what each filter in it changes.
+
+    `add_base(plan)` returns what the Base layer shows. Without it, that is an input of the group.
+    """
+    plan = Plan()
+    plan.add_node(GROUP_INPUT, "NodeGroupInput")
+    _add_channel_sockets(plan, channel)
+    stack = _Stack(plan, channel, {}, y=0.0)
+    if add_base is not None:
+        stack.base = add_base(plan)
+    stack.add(top_slot(channel), below=None)
+    shown = [part for color in stack.shown.values() if color is not None for part in color]
+    base = stack.base or stack.base_inputs()
+    shown += [*stack.masks, *base]
+    return Filtered(plan, stack.filtered, base, {part for part in shown if isinstance(part, Output)})
 
 
 def _add_channel_sockets(plan, channel):
@@ -66,6 +96,9 @@ class _Stack:
         self.x = 0.0
         self.y = y
         self.used = set()
+        self.filtered = {}  # what is below each filter, by the name of its layer
+        self.masks = []
+        self.base = None  # what the Base layer shows, or None for the inputs of the group
 
     def add_bake(self):
         """Show the baked image of the channel."""
@@ -74,6 +107,10 @@ class _Stack:
         vector = add_uv_map(self.plan, key, self.channel.bake.uv_map, place)
         texture = add_image(self.plan, key, self.channel.bake.image, vector, place)
         return LayerColor(Output(texture, "Color"), Output(texture, "Alpha"))
+
+    def base_inputs(self):
+        color, alpha = (Output(GROUP_INPUT, socket_key(self.channel, part, 'INPUT')) for part in ("color", "alpha"))
+        return LayerColor(color, alpha if self.channel.use_alpha else 1.0)
 
     def add(self, slot, below):
         """Blend the layers on an input onto `below`. Returns the result, or None if nothing shows."""
@@ -97,7 +134,7 @@ class _Stack:
 
     def _add_layer(self, layer, clipped, below):
         key = self._key(layer)
-        if is_folder(layer) and layer.blend_mode == PASS_THROUGH and not clipped:
+        if is_folder(layer) and layer.blend_mode == PASS_THROUGH and not clipped and not _holds_filter(layer):
             inside = self.add(layer.inputs[CONTENTS], below)
             if inside is below:
                 return below
@@ -110,12 +147,16 @@ class _Stack:
             if above.mute:
                 continue
             clipped_content = self._content(above, content)
+            if clipped_content is not None and is_filter(above):
+                clipped_content = LayerColor(clipped_content.color, self._mask(above) or 1.0)
             if clipped_content is not None:
                 content = add_clipped(
                     self.plan, self._key(above), above.label, clipped_content, content,
                     blend_mode_as_one(above), above.opacity, self._place())
         if is_base(layer):
             return content
+        if is_filter(layer):
+            return self._replace(layer, key, content, below)
         if is_adjustment(layer):
             return add_clipped(
                 self.plan, key, layer.label, content, below, layer.blend_mode, layer.opacity, self._place())
@@ -123,15 +164,29 @@ class _Stack:
             self.plan, key, layer.label, content, below, blend_mode_as_one(layer), layer.opacity,
             self._place())
 
+    def _replace(self, layer, key, filtered, below):
+        """Show the result of a filter in the place of what it was made from."""
+        mask = self._mask(layer)
+        if layer.blend_mode != 'MIX':
+            filtered = LayerColor(
+                add_mix(self.plan, f"{key}/mode", layer.label, layer.blend_mode, 1.0, below.color, filtered.color,
+                        self._place()), filtered.alpha)
+        if mask is None and layer.opacity == 1.0:
+            return filtered
+        return add_fade(self.plan, key, layer.label, filtered, below, layer.opacity, mask, self._place())
+
     def _content(self, layer, below):
-        """The color of a layer with its mask applied, before it is blended. Only adjustments use `below`."""
+        """The color of a layer with its mask applied, before it is blended. Only adjustments use `below`.
+
+        The mask of a filter is left out, because a filter takes the place of `below`.
+        """
         if is_base(layer):
-            alpha = Output(GROUP_INPUT, socket_key(self.channel, "alpha", 'INPUT'))
-            return LayerColor(
-                Output(GROUP_INPUT, socket_key(self.channel, "color", 'INPUT')),
-                alpha if self.channel.use_alpha else 1.0)
+            return self.base or self.base_inputs()
         if is_folder(layer):
             content = self.add(layer.inputs[CONTENTS], below=None)
+        elif is_filter(layer):
+            self.filtered[layer.name] = below
+            return layer.add_shader_nodes(self.plan, self._key(layer), self._place()) if below is not None else None
         elif is_adjustment(layer):
             if below is None:
                 return None
@@ -159,7 +214,9 @@ class _Stack:
         mask = mask_of(layer)
         if mask is None or mask.mute:
             return None
-        return mask.add_shader_nodes(self.plan, self._key(mask), self._place())
+        value = mask.add_shader_nodes(self.plan, self._key(mask), self._place())
+        self.masks.append(value)
+        return value
 
     def _key(self, node):
         return f"{self.channel.identifier}/{node.name}"
@@ -168,3 +225,8 @@ class _Stack:
         x = self.x
         self.x += COLUMN
         return x, self.y
+
+
+def _holds_filter(folder):
+    """Whether a folder has a filter that is not in a folder inside it. That filter changes only this folder."""
+    return any(is_filter(layer) and not layer.mute and not layer.clip for layer in layers(folder.inputs[CONTENTS]))

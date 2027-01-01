@@ -1,4 +1,6 @@
 """Adds, moves and removes layers by rewiring links. The compiler and the panel follow from there."""
+import bpy
+
 from ..nodes import changes
 from ..nodes.base import PaintSystemBaseNode
 from ..nodes.channel import new_channel
@@ -349,12 +351,21 @@ def _bottom_slot(folder):
 def _copy_settings(node, copy):
     copy.label = node.label
     copy.mute = node.mute
+    _copy_properties(node, copy)
+
+
+def _copy_properties(node, copy):
     # Both check is_runtime, because Blender has a color of its own on every node.
     settings = {prop.identifier for prop in copy.bl_rna.properties if prop.is_runtime}
     for prop in node.bl_rna.properties:
-        if not prop.is_runtime or prop.is_readonly or prop.identifier not in settings:
+        if not prop.is_runtime or prop.identifier not in settings:
             continue
         value = getattr(node, prop.identifier)
+        if isinstance(value, bpy.types.PropertyGroup):
+            _copy_properties(value, getattr(copy, prop.identifier))
+            continue
+        if prop.is_readonly:
+            continue
         if prop.identifier == "image" and value is not None:
             value = images.duplicate(value)
         elif prop.identifier == "node_group" and value is not None:

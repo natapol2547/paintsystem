@@ -3,7 +3,7 @@ from bpy.types import Operator
 
 from ..bake import merge
 from ..material.uv import ensure_uv_map
-from ..stack.read import is_adjustment, is_paintable, source_of
+from ..stack.read import is_adjustment, is_filter, is_paintable, source_of
 from .bake import can_bake, wait_cursor
 from .common import EditsLayer, current_channel, current_layer, mesh_object
 from .layers import NewImage
@@ -47,6 +47,8 @@ class PAINT_SYSTEM_OT_convert_to_image(NewImage, EditsLayer, Operator):
         if source is None or is_paintable(source):
             cls.poll_message_set("The layer is an image already")
             return False
+        if is_filter(layer):
+            return True
         if is_adjustment(layer):
             cls.poll_message_set("An adjustment layer has no paint of its own")
             return False

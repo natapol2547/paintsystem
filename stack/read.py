@@ -4,6 +4,7 @@ from typing import Any, NamedTuple
 from ..nodes.base import PaintSystemBaseNode
 from ..nodes.common import BELOW, LAYER, MASK, RESULT, LayerNode
 from ..nodes.coordinates import HasCoordinates
+from ..nodes.filter_layer import PaintSystemFilterLayerNode
 from ..nodes.folder import CONTENTS, PASS_THROUGH, PaintSystemFolderNode
 from ..nodes.linked_layer import PaintSystemLinkedLayerNode
 from ..nodes.tree import OUTPUT_IDNAME
@@ -160,6 +161,10 @@ def is_folder(node):
 def is_adjustment(node):
     source = source_of(node)
     return isinstance(source, LayerNode) and source.is_adjustment()
+
+
+def is_filter(node):
+    return node.bl_idname == PaintSystemFilterLayerNode.bl_idname
 
 
 def is_base(node):

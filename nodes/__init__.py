@@ -2,14 +2,14 @@
 import bpy
 
 from . import (
-    adjustment_layer, attribute_layer, base, changes, channel, folder, geometry_layer, group_output, image_layer,
-    image_mask, linked_layer, node_group_layer, old_channel_output, random_color_layer, sockets, solid_color_layer,
-    tree)
+    adjustment_layer, attribute_layer, base, changes, channel, filter_layer, folder, geometry_layer, group_output,
+    image_layer, image_mask, linked_layer, node_group_layer, old_channel_output, random_color_layer, sockets,
+    solid_color_layer, tree)
 
 LAYER_NODES = (
     image_layer.classes + solid_color_layer.classes + random_color_layer.classes + attribute_layer.classes
-    + adjustment_layer.classes + geometry_layer.classes + node_group_layer.classes + linked_layer.classes
-    + folder.classes)
+    + adjustment_layer.classes + filter_layer.classes + geometry_layer.classes + node_group_layer.classes
+    + linked_layer.classes + folder.classes)
 MASK_NODES = image_mask.classes
 STACK_END_NODES = base.classes + group_output.classes
 

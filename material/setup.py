@@ -86,8 +86,9 @@ def make_single_user(material):
     tree = find.paint_system_tree(material).copy()
     with changes.grouped():
         for node in tree.nodes:
-            if getattr(node, "image", None) is not None:
-                node.image = images.duplicate(node.image)
+            for owner in (node, getattr(node, "result", None)):
+                if getattr(owner, "image", None) is not None:
+                    owner.image = images.duplicate(owner.image)
             if getattr(node, "node_group", None) is not None:
                 node.node_group = node.node_group.copy()
             if getattr(node, "object", None) is not None:

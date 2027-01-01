@@ -15,7 +15,7 @@ def add_blend(plan, key, label, layer, below, mode, opacity, location):
     x, y = location
     blended = layer.color
     if mode != 'MIX' and below is not None:
-        blended = _add_mix(plan, f"{key}/mode", label, mode, 1.0, below.color, layer.color, (x - 200.0, y))
+        blended = add_mix(plan, f"{key}/mode", label, mode, 1.0, below.color, layer.color, (x - 200.0, y))
     below_color, below_alpha = below or (CLEAR, 0.0)
     return _add_group(plan, f"{key}/blend", label, _over_group(), location, {
         "Below Color": below_color,
@@ -33,7 +33,7 @@ def add_clipped(plan, key, label, layer, base, mode, opacity, location):
     factor = plan.add_node(
         f"{key}/clip", "ShaderNodeMath", properties={"operation": 'MULTIPLY'},
         inputs={"Value": layer.alpha, "Value_001": opacity}, location=(x - 200.0, y - 200.0))
-    color = _add_mix(
+    color = add_mix(
         plan, f"{key}/blend", label, mode, Output(factor, "Value"), base.color, layer.color, location)
     return LayerColor(color, base.alpha)
 
@@ -57,7 +57,7 @@ def add_fade(plan, key, label, inside, below, opacity, mask, location):
     })
 
 
-def _add_mix(plan, key, label, mode, factor, a, b, location):
+def add_mix(plan, key, label, mode, factor, a, b, location):
     plan.add_node(
         key, "ShaderNodeMix", label, properties={"data_type": 'RGBA', "blend_type": mode},
         inputs={"Factor_Float": factor, "A_Color": a, "B_Color": b}, location=location)
@@ -112,7 +112,7 @@ class _GroupPlan(Plan):
         return Output(key, "Result")
 
     def mix(self, key, factor, a, b):
-        return _add_mix(self, key, "", 'MIX', factor, a, b, self._place(100.0))
+        return add_mix(self, key, "", 'MIX', factor, a, b, self._place(100.0))
 
     def result(self, color, alpha):
         self._add_named_socket("Result Color", 'OUTPUT')

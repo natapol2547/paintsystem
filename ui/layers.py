@@ -13,7 +13,7 @@ from ..operators.common import current_tree, mesh_object
 from ..paint.canvas import canvas_of
 from ..stack.active import active_channel, active_layer
 from ..stack.read import (
-    is_adjustment, is_base, is_folder, is_linked, mask_of, rows, source_of, visible_rows)
+    is_adjustment, is_base, is_filter, is_folder, is_linked, mask_of, rows, source_of, visible_rows)
 from .icons import icon
 from .layer_settings import draw_blending
 from .main import SidebarPanel, is_wide, width_in_units
@@ -146,6 +146,8 @@ def type_icon(layer):
     """The name of the colored icon for the type of a layer. An image has a thumbnail instead in the list."""
     if is_folder(layer):
         return "type_folder_open" if layer.expanded else "type_folder"
+    if is_filter(layer):
+        return "type_filter"
     if is_adjustment(layer):
         return "type_adjustment"
     if layer.bl_idname == PaintSystemNodeGroupLayerNode.bl_idname:

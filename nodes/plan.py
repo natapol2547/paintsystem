@@ -64,6 +64,22 @@ class Plan:
                 node.values[socket] = value
         return key
 
+    def part(self, *keys):
+        """A plan of only these nodes and the ones they need, in the same order."""
+        found = set()
+        waiting = list(keys)
+        sources = {}
+        for (key, _socket), source in self.links.items():
+            sources.setdefault(key, []).append(source.node)
+        while waiting:
+            key = waiting.pop()
+            if key not in found:
+                found.add(key)
+                waiting += sources.get(key, [])
+        return Plan(
+            list(self.sockets), {key: node for key, node in self.nodes.items() if key in found},
+            {(key, socket): source for (key, socket), source in self.links.items() if key in found})
+
 
 def add_uv_map(plan, key, uv_map, location):
     """Add the node that selects a UV map. An empty name is the one marked for rendering."""
