@@ -4,6 +4,7 @@ import bpy
 import pytest
 
 from paint_system import bake
+from paint_system.bake import render
 from paint_system.material import find
 from paint_system.nodes.geometry_layer import KINDS
 from paint_system.stack.active import active_channel, active_layer
@@ -72,6 +73,18 @@ def test_ambient_occlusion_is_dark_where_surfaces_are_close(cube):
     layer.inside = True
     layer.distance = 10.0
     assert max(color()) < 0.1
+
+
+def test_ambient_occlusion_bakes_on_the_processor(layer, monkeypatch):
+    devices = []
+    monkeypatch.setattr(render, "_bake", lambda scene, *_: devices.append(scene.cycles.device))
+    bpy.context.scene.cycles.device = 'GPU'
+    color()
+    assert set(devices) == {'GPU'}
+    devices.clear()
+    layer.geometry = 'AMBIENT_OCCLUSION'
+    color()
+    assert set(devices) == {'CPU'}
 
 
 def test_each_kind_can_be_added_and_switched(cube):

@@ -87,8 +87,9 @@ def _render_socket(material, socket, image, target):
     This happens in a scene of its own with copies of the objects and the material, so the mode, the
     selection, the render settings and the material of the artist are never touched.
     """
-    with _bake_material(material, socket, image) as bake_material, _empty_material() as empty, _bake_scene() as scene:
-        copies = [_add_copy(scene, obj, target.materials, bake_material, empty) for obj in target.objects]
+    device = _device(material)
+    with _bake_material(material, socket, image) as bake, _empty_material() as empty, _bake_scene(device) as scene:
+        copies = [_add_copy(scene, obj, target.materials, bake, empty) for obj in target.objects]
         try:
             _bake(scene, copies, image, target.uv_map)
         finally:
@@ -108,9 +109,23 @@ def _bake(scene, objects, image, uv_map):
             use_clear=True, target='IMAGE_TEXTURES', save_mode='INTERNAL')
 
 
+def _device(material):
+    """The artist's choice, but the processor for nodes that trace rays.
+
+    The first time a graphics card meets those, OptiX compiles for minutes and Blender looks frozen.
+    """
+    return 'CPU' if _traces_rays(material.node_tree) else bpy.context.scene.cycles.device
+
+
+def _traces_rays(tree):
+    return any(
+        node.type in {'AMBIENT_OCCLUSION', 'BEVEL'}
+        or node.type == 'GROUP' and node.node_tree is not None and _traces_rays(node.node_tree)
+        for node in tree.nodes)
+
+
 @contextmanager
-def _bake_scene():
-    device = bpy.context.scene.cycles.device
+def _bake_scene(device):
     scene = bpy.data.scenes.new("Paint System Bake")
     scene.render.engine = 'CYCLES'
     scene.cycles.device = device
