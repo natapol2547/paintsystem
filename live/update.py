@@ -46,6 +46,7 @@ _sides = {}  # the side of the last preview of each filter
 _errors = {}  # by tree and name of the layer: the fingerprint that failed, and why
 _is_writing = False
 _is_render_waiting = False
+_is_painting = False  # when the timer last ran
 _draw_handlers = []
 
 
@@ -126,7 +127,7 @@ def _on_timer():
 
 def _work(finish=False):
     """Make previews or one result in full size. Returns the seconds until the next time, or None."""
-    global _changed
+    global _changed, _is_painting
     if bpy.app.background:
         return None
     if bpy.app.is_job_running('RENDER') and not finish:
@@ -138,8 +139,9 @@ def _work(finish=False):
         _painted.update(image.session_uid for image in _canvases())
     now = time.perf_counter()
     filters = _read_changes()
-    if stroke or any(not job.is_previewed for job in _jobs.values()):
-        _changed = now
+    if stroke or _is_painting or any(not job.is_previewed for job in _jobs.values()):
+        _changed = now  # also when the stroke has just ended, because Blender still has to report it
+    _is_painting = stroke
     if not _jobs:
         return None
     if not finish:
