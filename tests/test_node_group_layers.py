@@ -189,6 +189,18 @@ def test_a_group_the_artist_made(plane):
     assert baked()(0.5, 0.5) == pytest.approx(0.5, abs=0.01)
 
 
+def test_alpha_of_a_group_fades_the_adjustment(plane):
+    group = bpy.data.node_groups.new("Mine", "ShaderNodeTree")
+    group.interface.new_socket("Color", in_out='INPUT', socket_type="NodeSocketColor")
+    group.interface.new_socket("New", in_out='OUTPUT', socket_type="NodeSocketColor")
+    group.interface.new_socket("Alpha", in_out='OUTPUT', socket_type="NodeSocketFloat")
+    output = group.nodes.new("NodeGroupOutput")
+    output.inputs["New"].default_value = (0.0, 0.0, 0.0, 1.0)
+    output.inputs["Alpha"].default_value = 0.25
+    ops.new_node_group_layer(node_group="Mine")
+    assert baked()(0.5, 0.5) == pytest.approx(0.6, abs=0.01)
+
+
 def test_wrong_node_group_is_refused(cube):
     with pytest.raises(RuntimeError, match="Choose a shader node group"):
         ops.new_node_group_layer(node_group="Missing")

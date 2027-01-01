@@ -89,5 +89,5 @@ class LayerNode(PaintSystemNode):
         raise NotImplementedError
 
     def add_adjustment(self, plan, key, color, location):
-        """The same for an adjustment, which changes `color`. Returns the output with the new color."""
+        """The same for an adjustment, which changes `color`. Its alpha is how much of the new color shows."""
         raise NotImplementedError

@@ -194,8 +194,7 @@ class _Stack:
         elif is_adjustment(layer):
             if below is None:
                 return None
-            color = source_of(layer).add_adjustment(self.plan, self._key(layer), below.color, self._place())
-            content = LayerColor(color, 1.0)
+            content = source_of(layer).add_adjustment(self.plan, self._key(layer), below.color, self._place())
         else:
             content = self._paint(source_of(layer))
         mask = self._mask(layer)

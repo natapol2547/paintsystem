@@ -3,7 +3,7 @@ from bpy.types import Node
 
 from .changes import notify_owner
 from .common import LayerNode
-from .plan import Output
+from .plan import LayerColor, Output
 
 ADJUSTMENTS = [
     ('HUE_SATURATION', "Hue/Saturation", "Shift the hue and change how strong and bright colors are"),
@@ -73,7 +73,7 @@ class PaintSystemAdjustmentLayerNode(LayerNode, Node):
             node = plan.add_node(
                 f"{key}/{self.adjustment.lower()}", idname, properties=properties,
                 inputs={color_input: color, **(inputs or {})}, location=location)
-            return Output(node, color_output)
+            return LayerColor(Output(node, color_output), 1.0)
 
         match self.adjustment:
             case 'HUE_SATURATION':

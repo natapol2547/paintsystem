@@ -2,6 +2,7 @@
 
 The names of the group's sockets say what it does: the Color and Alpha outputs are what the layer shows,
 a Vector input gets coordinates, and a Color input makes it change the layers below, like an adjustment.
+The Alpha of an adjustment is how much of the change shows.
 """
 import bpy
 from bpy.props import PointerProperty
@@ -44,25 +45,23 @@ class PaintSystemNodeGroupLayerNode(HasCoordinates, LayerNode, Node):
                 layout.column().template_node_inputs(node)
 
     def add_shader_nodes(self, plan, key, location):
+        return self._add_group(plan, key, {}, location)
+
+    def add_adjustment(self, plan, key, color, location):
+        return self._add_group(plan, key, {COLOR: color}, location)
+
+    def _add_group(self, plan, key, inputs, location):
         color = COLOR if self._has_socket(COLOR, 'OUTPUT') else next(iter(self._sockets('OUTPUT')), None)
         if color is None:
             return None
-        node, mask = self._add_group(plan, key, {}, location)
-        alpha = Output(node, ALPHA) if self._has_socket(ALPHA, 'OUTPUT') else 1.0
-        return LayerColor(Output(node, color), add_mask(plan, key, alpha, mask, location))
-
-    def add_adjustment(self, plan, key, color, location):
-        node, _mask = self._add_group(plan, key, {COLOR: color}, location)
-        return Output(node, COLOR)
-
-    def _add_group(self, plan, key, inputs, location):
         mask = None
         if self.has_mapping():
             inputs[VECTOR], mask = self.add_placement(plan, key, location)
         node = plan.add_node(
             f"{key}/group", "ShaderNodeGroup", properties={"node_tree": self.node_group}, inputs=inputs,
             location=location)
-        return node, mask
+        alpha = Output(node, ALPHA) if self._has_socket(ALPHA, 'OUTPUT') else 1.0
+        return LayerColor(Output(node, color), add_mask(plan, key, alpha, mask, location))
 
     def _sockets(self, in_out):
         if self.node_group is None:
