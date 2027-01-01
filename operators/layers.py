@@ -105,7 +105,7 @@ class PAINT_SYSTEM_OT_open_image_layer(AddsLayer, ImportHelper, Operator):
             self.report({'ERROR'}, "Open a 3D Viewport")
             return {'CANCELLED'}
         try:
-            image = bpy.data.images.load(self.filepath, check_existing=True)
+            image = images.open_file(self.filepath)
         except RuntimeError as error:
             self.report({'ERROR'}, str(error))
             return {'CANCELLED'}

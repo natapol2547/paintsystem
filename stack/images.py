@@ -9,6 +9,13 @@ def new(name, width, height, color=(0.0, 0.0, 0.0, 0.0), is_data=False):
     return image
 
 
+def open_file(path):
+    """The image of a file, which may be in use already. One that nothing uses is only kept for Undo."""
+    known = set(bpy.data.images)
+    image = bpy.data.images.load(path, check_existing=True)
+    return bpy.data.images.load(path) if image in known and image.users == 0 else image
+
+
 def duplicate(image):
     # Blender copies the stored file, not unsaved strokes, so store those first.
     if image.is_dirty:

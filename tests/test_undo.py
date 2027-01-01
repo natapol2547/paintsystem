@@ -7,6 +7,7 @@ import pytest
 from paint_system.material import find, preview
 from paint_system.nodes import changes
 from paint_system.paint import undo
+from paint_system.stack import images
 from paint_system.stack.active import active_channel, active_layer
 from paint_system.stack.read import is_base, rows, source_of
 
@@ -118,6 +119,22 @@ def test_undo_strokes_on_both_sides_of_a_filter(painting):
     for expected in states[1:]:
         bpy.ops.ed.redo()
         assert state() == expected
+
+
+def test_open_the_file_of_an_image_that_was_filtered(painting, tmp_path):
+    """The image from before the filter is only there for Undo, with strokes that are not in the file."""
+    path = str(tmp_path / "picture.png")
+    images.export(images.new("Picture", 4, 4), path)
+    ops.open_image_layer(*UNDO, filepath=path)
+    stroke("a")
+    before = state()
+    ops.invert_image(*UNDO, red=True)
+    ops.add_channel(*UNDO, name="Roughness")
+    ops.open_image_layer(*UNDO, filepath=path)
+    assert painted(active_layer(tree())) == (0, 0, 0, 0)
+    for _step in range(3):
+        bpy.ops.ed.undo()
+    assert state() == before
 
 
 def paste_linked():
