@@ -65,7 +65,7 @@ class PAINT_SYSTEM_UL_layers(UIList):
                 clip.label(**icon("clip"))
             kind = name.row(align=True)
             kind.ui_units_x = 1.0
-            _draw_type_icon(kind, layer)
+            _draw_type_icon(kind, tree, layer)
             name.separator()
             name.prop(layer, "label", text="", emboss=False)
         _draw_state(line, context, tree, row)
@@ -99,8 +99,8 @@ def _draw_state(line, context, tree, row):
         state.label(icon='LINKED')
     if mask is not None:
         button = state.operator(
-            "paint_system.paint_target", text="", emboss=tree.nodes.active == mask,
-            depress=tree.nodes.active == mask, **_image_icon(state, mask.image, "mask"))
+            "paint_system.paint_target", text="", emboss=False,
+            **_image_icon(state, mask.image, "mask", is_painted=tree.nodes.active == mask))
         button.layer = layer.name
         button.target = 'MASK'
     if lock:
@@ -120,8 +120,8 @@ def _has_room_for_opacity(context, row, icons):
     return room > SHORT_NAME + OPACITY
 
 
-def _draw_type_icon(row, layer):
-    layer = source_of(layer)
+def _draw_type_icon(row, tree, node):
+    layer = source_of(node)
     if layer is None:
         row.label(icon='UNLINKED')
     elif is_folder(layer):
@@ -135,7 +135,8 @@ def _draw_type_icon(row, layer):
     elif layer.bl_idname == PaintSystemNodeGroupLayerNode.bl_idname:
         row.label(**icon(_node_group_icon(layer)))
     else:
-        row.label(**_image_icon(row, getattr(layer, "image", None)))
+        is_painted = tree.nodes.active == node and mask_of(node) is not None  # without a mask, the row shows it
+        row.label(**_image_icon(row, getattr(layer, "image", None), is_painted=is_painted))
 
 
 def _node_group_icon(layer):
@@ -185,8 +186,8 @@ def _source_name(node):
     return image.name if image is not None else node.label or node.bl_label
 
 
-def _image_icon(layout, image, empty="type_image"):
-    return thumbnail(layout, image) if image is not None else icon(empty)
+def _image_icon(layout, image, empty="type_image", is_painted=False):
+    return thumbnail(layout, image, is_painted) if image is not None else icon(empty)
 
 
 class PAINT_SYSTEM_PT_layers(SidebarPanel, Panel):

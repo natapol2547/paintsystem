@@ -15,6 +15,17 @@ def test_paint_is_drawn_on_a_checkerboard():
     assert not pixels[0, 0].any() and not pixels[-1, -1].any()
 
 
+def test_border_goes_around_the_paint():
+    white = np.ones((thumbnails.SIZE, thumbnails.SIZE, 4), dtype=np.float32)
+    pixels = thumbnails._draw(white, border=(1.0, 0.5, 0.0))
+    edge = thumbnails.BORDER + thumbnails.GAP
+    middle = len(pixels) // 2
+    assert pixels[middle, 0].tolist() == [1.0, 0.5, 0.0, 1.0]
+    assert pixels[middle, edge - 1, 0] < 0.5, "a dark line keeps the border apart from a white mask"
+    assert (pixels[middle, edge:-edge] == 1.0).all(), "the border covers nothing of the paint"
+    assert not pixels[0, 0].any()
+
+
 def test_thumbnail_follows_the_image():
     image = images.new("Paint", 32, 32)
     layout = Layout([], ())
