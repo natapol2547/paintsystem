@@ -270,7 +270,7 @@ def _draw_start(layout, context):
     if groups_of(material):
         old = layout.box().column(align=True)
         old.label(text="Made with Paint System 2", icon='INFO')
-        old.label(text="Convert it to edit the layers", icon='BLANK1')
+        old.label(text="Convert to edit the layers", icon='BLANK1')
         button = old.row()
         button.scale_y = BUTTON
         button.operator("paint_system.convert_version_2", icon='FILE_REFRESH')
