@@ -3,6 +3,7 @@ import bpy
 from bpy.types import Operator
 
 from ..nodes import changes
+from ..nodes.coordinates import PLACED_BY_OBJECT
 from ..stack import guides, view
 from ..stack.read import source_of
 from .common import current_layer, mesh_object
@@ -22,25 +23,27 @@ def _aspect(layer):
 
 def place(layer, context, obj):
     """Give a layer a guide, or a projection from where the artist looks."""
-    if layer.coordinates == 'Projection':
-        matrix, window = view.projection(view.read(context), obj, _aspect(layer))
-        with changes.grouped():
+    with changes.grouped():
+        if layer.coordinates == 'Projection':
+            matrix, window = view.projection(view.read(context), obj, _aspect(layer))
             layer.projection_view = [value for row in matrix for value in row]
             layer.projection_window = [value for row in window for value in row]
-    elif layer.coordinates == 'Decal':
-        layer.object = guides.new_decal(f"{obj.name} {layer.label}", obj, view.read(context), _aspect(layer))
-    else:
-        kind = 'LIGHT' if layer.coordinates == 'Normal' else 'LINEAR'
-        layer.object = guides.new(f"{obj.name} {layer.label}", obj, kind)
+        elif layer.coordinates == 'Decal':
+            layer.object = guides.new_decal(f"{obj.name} {layer.label}", obj, view.read(context), _aspect(layer))
+        else:
+            kind = 'LIGHT' if layer.coordinates == 'Normal' else 'LINEAR'
+            layer.object = guides.new(f"{obj.name} {layer.label}", obj, kind)
 
 
 class PlacesLayer:
     """For buttons that place the layer where the artist looks."""
     bl_options = {'REGISTER', 'UNDO'}
+    coordinates = {'Projection'}  # the ones that the button is for
 
     @classmethod
     def poll(cls, context):
-        if mesh_object(context) is None or _shown_layer(context) is None:
+        layer = _shown_layer(context) if mesh_object(context) is not None else None
+        if getattr(layer, "coordinates", "") not in cls.coordinates:
             return False
         if view.find_view(context) is None:
             cls.poll_message_set("Open a 3D Viewport")
@@ -56,6 +59,7 @@ class PAINT_SYSTEM_OT_add_guide(PlacesLayer, Operator):
     """Add an object to move, turn and scale the layer with"""
     bl_idname = "paint_system.add_guide"
     bl_label = "Add Guide"
+    coordinates = PLACED_BY_OBJECT
 
 
 class PAINT_SYSTEM_OT_set_projection(PlacesLayer, Operator):

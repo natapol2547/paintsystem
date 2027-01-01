@@ -57,7 +57,8 @@ def set_alpha(channel, use_alpha):
     if not use_alpha:
         for material in materials:
             _disconnect(material, find.group_node(material), alpha_socket(channel.channel_name))
-    channel.use_alpha = use_alpha
+    with changes.grouped():
+        channel.use_alpha = use_alpha
     if use_alpha:
         for material in materials:
             _connect_alpha(material, channel.channel_name)
