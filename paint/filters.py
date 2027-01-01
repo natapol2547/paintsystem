@@ -1,9 +1,7 @@
 """Changes to every pixel of an image. Pixels are rows of RGBA, with colors that are not multiplied by alpha."""
-from concurrent.futures import ThreadPoolExecutor
-
 import numpy as np
 
-ROWS = 64  # worked on at a time, so they stay in the processor's cache
+ROWS = 16  # worked on at a time, so they stay in the processor's cache
 
 
 def fill(pixels, color):
@@ -24,9 +22,8 @@ def blur(pixels, radius):
     blurred = pixels.copy()
     blurred[..., :3] *= pixels[..., 3:]
     weights = _weights(radius)
-    with ThreadPoolExecutor() as pool:
-        for axis in (0, 1):
-            blurred = _blur_axis(blurred, weights, axis, pool)
+    for axis in (0, 1):
+        blurred = _blur_axis(blurred, weights, axis)
     alpha = blurred[..., 3:]
     np.divide(blurred[..., :3], alpha, out=blurred[..., :3], where=alpha > 1e-6)
     return blurred
@@ -46,7 +43,7 @@ def _weights(radius):
     return weights / (weights[0] + 2.0 * weights[1:].sum())
 
 
-def _blur_axis(pixels, weights, axis, pool):
+def _blur_axis(pixels, weights, axis):
     height, width = pixels.shape[:2]
     margin = len(weights) - 1
     padding = [(0, 0), (0, 0), (0, 0)]
@@ -59,12 +56,12 @@ def _blur_axis(pixels, weights, axis, pool):
             return padded[start + margin + offset:stop + margin + offset]
         return padded[start:stop, margin + offset:margin + offset + width]
 
-    def blur_rows(start):
+    for start in range(0, height, ROWS):
         stop = min(start + ROWS, height)
-        rows = shifted(start, stop, 0) * weights[0]
+        rows = np.multiply(shifted(start, stop, 0), weights[0], out=blurred[start:stop])
+        both_sides = np.empty_like(rows)  # written over each time, which is faster than making new arrays
         for offset in range(1, margin + 1):
-            rows += (shifted(start, stop, -offset) + shifted(start, stop, offset)) * weights[offset]
-        blurred[start:stop] = rows
-
-    list(pool.map(blur_rows, range(0, height, ROWS)))
+            np.add(shifted(start, stop, -offset), shifted(start, stop, offset), out=both_sides)
+            both_sides *= weights[offset]
+            rows += both_sides
     return blurred
